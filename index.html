@@ -30,18 +30,10 @@
           <label class="block text-xs text-slate-400 mb-1">Seguimiento</label>
           <span id="badgeSeguimiento" class="inline-flex items-center px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 border border-slate-700">—</span>
         </div>
-      </div>
-
-      <div id="fallbackUpload" class="hidden flex flex-wrap items-center gap-2 text-xs text-amber-300">
-        <span>Cargar JSON locales:</span>
-        <label class="cursor-pointer bg-slate-800 hover:bg-slate-700 border border-slate-600 px-3 py-1.5 rounded-lg text-slate-200">
-          base_actualizada.json
-          <input id="fileBase" type="file" accept=".json" class="hidden" />
-        </label>
-        <label class="cursor-pointer bg-slate-800 hover:bg-slate-700 border border-slate-600 px-3 py-1.5 rounded-lg text-slate-200">
-          grupos_inicio.json
-          <input id="fileGrupos" type="file" accept=".json" class="hidden" />
-        </label>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Estado de carga</label>
+          <span id="estadoCarga" class="inline-flex items-center px-3 py-2 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-300 border border-slate-700">Cargando JSON...</span>
+        </div>
       </div>
     </div>
 
@@ -100,16 +92,24 @@
     const parseGrupoId = (gid) => {
       if (!gid) return { codigo: "—", mes: "—" };
       const parts = String(gid).split("_");
-      // Busca tokens tipo 20202U y 202006
       const per = parts.find(x => /^\d{4}(1U|2U|3U|0U)$/.test(x)) || gid;
       const mes = parts.find(x => /^\d{6}$/.test(x)) || "";
       return { codigo: per, mes: mes ? `(${mes})` : "" };
     };
 
+    function actualizarEstadoCarga(texto, ok = true) {
+      const el = document.getElementById("estadoCarga");
+      el.textContent = texto;
+      el.className = ok
+        ? "inline-flex items-center px-3 py-2 rounded-lg text-xs font-medium bg-slate-800 text-emerald-300 border border-emerald-800/60"
+        : "inline-flex items-center px-3 py-2 rounded-lg text-xs font-medium bg-amber-950/70 text-amber-300 border border-amber-700/60";
+    }
+
     function poblarAlumnos() {
       const select = document.getElementById("selectAlumno");
       const alumnos = [...new Set(baseData.map(r => String(r.cod_alumno ?? "").trim()).filter(Boolean))].sort();
       select.innerHTML = alumnos.map(a => `<option value="${a}">${a}</option>`).join("");
+      actualizarEstadoCarga(`${baseData.length.toLocaleString()} filas · ${alumnos.length.toLocaleString()} alumnos`, true);
       if (alumnos.length > 0) {
         const defaultAl = alumnos.includes("2020900375") ? "2020900375" : alumnos[0];
         select.value = defaultAl;
@@ -144,7 +144,6 @@
         `Grupo Vigente Final: ${grupoFinal ? `${gFinFmt.codigo} ${gFinFmt.mes}` : "—"} · ` +
         `Periodos con actividad: ${periodosActivos.length}`;
 
-      // Mapear periodos y niveles cursados por el alumno
       const porPeriodo = new Map();
       rows.forEach(r => {
         const per = String(r.cod_periodo_calc || r.cod_periodo_sigu || "").trim();
@@ -154,8 +153,8 @@
       });
 
       const periodosOrdenados = [...porPeriodo.keys()].sort(cmpPeriodo);
-      const nivelesCursadosPorGrupo = new Map(); // grupo_id -> Set(nivel_grupo)
-      const etiquetaPasoPorPeriodo = new Map(); // periodo -> { tipo, grupo, nivel }
+      const nivelesCursadosPorGrupo = new Map();
+      const etiquetaPasoPorPeriodo = new Map();
 
       periodosOrdenados.forEach((per, idx) => {
         const pRows = porPeriodo.get(per);
@@ -177,7 +176,6 @@
         etiquetaPasoPorPeriodo.set(per, { tipo, grupo: gAct, nivel: nivAct });
       });
 
-      // Construir tarjetas de grupos (Original y Acoplados)
       const gruposUnicos = [...new Set([grupoOrigen, ...gruposVivos].filter(Boolean))];
       const panelGrupos = document.getElementById("panelGrupos");
       panelGrupos.innerHTML = "";
@@ -230,7 +228,6 @@
         panelGrupos.appendChild(panelEl);
       });
 
-      // Línea de tiempo por periodo
       const ltEl = document.getElementById("lineaTiempo");
       ltEl.innerHTML = "";
 
@@ -241,7 +238,6 @@
         const estadoTxt = activo ? (pRows[0].estado_mat || "Matriculado") : "Excluido";
         const infoPaso = etiquetaPasoPorPeriodo.get(per);
 
-        // Cursos únicos en el periodo
         const cursosMap = new Map();
         validRows.forEach(r => {
           if (!r.cod_curso) return;
@@ -346,39 +342,64 @@
       }
     });
 
-    // Carga automática en Vercel / servidor local + respaldo manual por archivo
-    async function init() {
-      try {
-        const [rBase, rGrupos] = await Promise.all([
-          fetch("./base_actualizada.json"),
-          fetch("./grupos_inicio.json"),
-        ]);
-        if (!rBase.ok || !rGrupos.ok) throw new Error("No se encontraron los JSON en la raíz");
-        baseData = await rBase.json();
-        gruposData = await rGrupos.json();
-        poblarAlumnos();
-      } catch (err) {
-        document.getElementById("fallbackUpload").classList.remove("hidden");
-        document.getElementById("hdrMeta").textContent =
-          "Sube base_actualizada.json y grupos_inicio.json a la raíz del repo en Vercel (o cárgalos aquí en local).";
+    async function cargarPartesPorPrefijo(prefijo, listaManifest = null) {
+      if (Array.isArray(listaManifest) && listaManifest.length > 0) {
+        const respuestas = await Promise.all(
+          listaManifest.map(async (nombre) => {
+            const r = await fetch(`./${nombre}`);
+            if (!r.ok) throw new Error(`No se pudo cargar ${nombre}`);
+            return r.json();
+          })
+        );
+        return respuestas.flat();
       }
+
+      const rUnico = await fetch(`./${prefijo}.json`);
+      if (rUnico.ok) {
+        return rUnico.json();
+      }
+
+      const acumulado = [];
+      let idx = 1;
+      while (true) {
+        const resp = await fetch(`./${prefijo}_part${idx}.json`);
+        if (!resp.ok) break;
+        const chunk = await resp.json();
+        acumulado.push(...chunk);
+        idx++;
+      }
+
+      if (!acumulado.length) {
+        throw new Error(`No se encontraron archivos para ${prefijo}`);
+      }
+      return acumulado;
     }
 
-    const leerArchivoJson = (inputEl, setter) => {
-      inputEl.addEventListener("change", (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          setter(JSON.parse(reader.result));
-          if (baseData.length && gruposData.length) poblarAlumnos();
-        };
-        reader.readAsText(file, "utf-8");
-      });
-    };
+    async function init() {
+      actualizarEstadoCarga("Cargando JSON...", true);
+      try {
+        let manifest = null;
+        try {
+          const rMan = await fetch("./manifest_base.json");
+          if (rMan.ok) manifest = await rMan.json();
+        } catch (_) {
+          manifest = null;
+        }
 
-    leerArchivoJson(document.getElementById("fileBase"), (d) => { baseData = d; });
-    leerArchivoJson(document.getElementById("fileGrupos"), (d) => { gruposData = d; });
+        const [datosBase, datosGrupos] = await Promise.all([
+          cargarPartesPorPrefijo("base_actualizada", manifest?.base_actualizada),
+          cargarPartesPorPrefijo("grupos_inicio", manifest?.grupos_inicio),
+        ]);
+
+        baseData = datosBase;
+        gruposData = datosGrupos;
+        poblarAlumnos();
+      } catch (err) {
+        actualizarEstadoCarga("Error al cargar JSON", false);
+        document.getElementById("hdrMeta").textContent =
+          `No se pudieron cargar los archivos JSON desde la carpeta del proyecto (${err.message}).`;
+      }
+    }
 
     init();
   </script>
