@@ -18,15 +18,25 @@
     <!-- Barra superior de selección -->
     <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
       <div class="flex flex-wrap items-center gap-3">
-        <div>
+        <!-- Selector de vista -->
+        <div class="inline-flex rounded-lg bg-slate-950/90 p-1 border border-slate-800 mr-1">
+          <button id="tabTrayectoria" type="button" class="px-3 py-1.5 rounded-md text-xs font-semibold bg-blue-600 text-white transition">
+            Trayectoria por Alumno
+          </button>
+          <button id="tabMatrizNeRePa" type="button" class="px-3 py-1.5 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition">
+            Matriz NE · RE · PA (2024–2026)
+          </button>
+        </div>
+
+        <div id="wrapSelectAlumno">
           <label class="block text-xs text-slate-400 mb-1">Alumno (cod_alumno)</label>
           <select id="selectAlumno" class="bg-slate-800 border border-slate-700 text-slate-100 text-sm rounded-lg px-3 py-2 min-w-[210px]"></select>
         </div>
-        <div>
+        <div id="wrapInputBuscar">
           <label class="block text-xs text-slate-400 mb-1">Buscar código</label>
           <input id="inputBuscar" type="text" placeholder="Ej. 2020900375" class="bg-slate-800 border border-slate-700 text-slate-100 text-sm rounded-lg px-3 py-2 w-44" />
         </div>
-        <div>
+        <div id="wrapBadgeSeguimiento">
           <label class="block text-xs text-slate-400 mb-1">Seguimiento</label>
           <span id="badgeSeguimiento" class="inline-flex items-center px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 border border-slate-700">—</span>
         </div>
@@ -37,34 +47,71 @@
       </div>
     </div>
 
-    <!-- Cabecera del alumno -->
-    <div id="cabeceraAlumno" class="bg-slate-900/70 border border-slate-800 rounded-xl p-4">
-      <div class="flex flex-wrap items-baseline gap-2">
-        <span class="text-slate-300 text-lg font-medium">Alumno:</span>
-        <span id="hdrAlumno" class="bg-blue-600 text-white font-bold px-2.5 py-0.5 rounded text-lg">—</span>
-        <span id="hdrPrograma" class="text-slate-400 text-sm"></span>
+    <!-- VISTA 1: TRAYECTORIA POR ALUMNO -->
+    <div id="vistaTrayectoria" class="space-y-5">
+      <!-- Cabecera del alumno -->
+      <div id="cabeceraAlumno" class="bg-slate-900/70 border border-slate-800 rounded-xl p-4">
+        <div class="flex flex-wrap items-baseline gap-2">
+          <span class="text-slate-300 text-lg font-medium">Alumno:</span>
+          <span id="hdrAlumno" class="bg-blue-600 text-white font-bold px-2.5 py-0.5 rounded text-lg">—</span>
+          <span id="hdrPrograma" class="text-slate-400 text-sm"></span>
+        </div>
+        <div id="hdrMeta" class="text-xs text-slate-400 mt-1.5"></div>
       </div>
-      <div id="hdrMeta" class="text-xs text-slate-400 mt-1.5"></div>
+
+      <!-- Paneles de Grupos y Niveles (N1 -> N4) -->
+      <div id="panelGrupos" class="grid grid-cols-1 xl:grid-cols-2 gap-4"></div>
+
+      <!-- Línea de tiempo por periodo -->
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-3">
+        <h2 class="text-base font-semibold text-slate-100">Línea de tiempo del alumno y grupo vigente en cada periodo</h2>
+        <div id="lineaTiempo" class="flex gap-3 overflow-x-auto scroll-x pb-2"></div>
+      </div>
     </div>
 
-    <!-- Paneles de Grupos y Niveles (N1 -> N4) -->
-    <div id="panelGrupos" class="grid grid-cols-1 xl:grid-cols-2 gap-4"></div>
+    <!-- VISTA 2: MATRIZ NE / RE / PA (2024 - 2026) -->
+    <div id="vistaMatrizNeRePa" class="hidden space-y-4">
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-semibold text-slate-100">Matriz NE / RE / PA por Periodo (2024–2026) — Alumnos Únicos</h2>
+            <p class="text-xs text-slate-400 mt-0.5">
+              Haz clic en cualquier celda para ver el detalle por <span class="text-slate-200 font-medium">mes_inicio_calc</span> (alumnos únicos en el periodo vs. alumnos total contando todos los meses de inicio).
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Grado</label>
+              <select id="filtroGradoMatriz" class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5">
+                <option value="__ALL__">Todos</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Carrera / Programa</label>
+              <select id="filtroCarreraMatriz" class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5 max-w-[260px]">
+                <option value="__ALL__">Todas</option>
+              </select>
+            </div>
+            <div id="resumenKpisMatriz" class="flex items-center gap-2 pt-4 sm:pt-0"></div>
+          </div>
+        </div>
 
-    <!-- Línea de tiempo por periodo -->
-    <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-3">
-      <h2 class="text-base font-semibold text-slate-100">Línea de tiempo del alumno y grupo vigente en cada periodo</h2>
-      <div id="lineaTiempo" class="flex gap-3 overflow-x-auto scroll-x pb-2"></div>
+        <div class="overflow-x-auto scroll-x border border-slate-800 rounded-xl">
+          <table id="tablaMatrizNeRePa" class="w-full text-left border-collapse text-xs"></table>
+        </div>
+      </div>
     </div>
+
   </div>
 
-  <!-- Modal de detalle de cursos -->
+  <!-- Modal de detalle de cursos / celda NE-RE-PA -->
   <div id="modalCursos" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-50">
-    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-lg w-full p-5 space-y-3">
-      <div class="flex items-center justify-between">
-        <h3 id="modalTitulo" class="font-semibold text-slate-100">Cursos del periodo</h3>
-        <button id="btnCerrarModal" class="text-slate-400 hover:text-white text-sm px-2 py-1">✕</button>
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-2xl w-full p-5 space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <h3 id="modalTitulo" class="font-semibold text-slate-100 text-sm md:text-base">Detalle</h3>
+        <button id="btnCerrarModal" class="text-slate-400 hover:text-white text-sm px-2 py-1 rounded hover:bg-slate-800">✕</button>
       </div>
-      <div id="modalCuerpo" class="space-y-1.5 text-sm max-h-80 overflow-y-auto"></div>
+      <div id="modalCuerpo" class="space-y-2 text-sm max-h-[70vh] overflow-y-auto pr-1"></div>
     </div>
   </div>
 
@@ -87,6 +134,35 @@
       if (oa[0] !== ob[0]) return oa[0] - ob[0];
       if (oa[1] !== ob[1]) return oa[1] - ob[1];
       return oa[2].localeCompare(ob[2]);
+    };
+
+    const extraerAnioPeriodo = (per) => {
+      const m = String(per || "").trim().match(/^(\d{4})/);
+      return m ? parseInt(m[1], 10) : null;
+    };
+
+    // Prioriza mes_inicio_calc_curso / mes_inicio_calc sobre mes_inicio crudo
+    const obtenerMesInicioCalc = (r) => {
+      const v = String(r.mes_inicio_calc_curso ?? r.mes_inicio_calc ?? r.mes_inicio ?? "").trim();
+      return (!v || v.toLowerCase() === "nan" || v.toLowerCase() === "none" || v.toLowerCase() === "null")
+        ? "SIN_MES_INICIO"
+        : v;
+    };
+
+    // Prioriza cod_periodo_calc sobre cod_periodo_sigu
+    const obtenerPeriodoFila = (r) => String(r.cod_periodo_calc || r.cod_periodo_sigu || "").trim();
+
+    // Prioriza estado_calc (incluye ABANDONO y CONVALIDANTE)
+    const obtenerEstadoCalc = (r) => {
+      const v = String(r.estado_calc ?? r.estado_calculado ?? "").trim();
+      if (v && !["nan", "none", "null"].includes(v.toLowerCase())) return v;
+      return String(r.estado_mat || r.estado || "").trim();
+    };
+
+    // Usa estrictamente la condición asignada por Python en condicion_ne_re_pa
+    const obtenerCondicionFila = (r) => {
+      const raw = String(r.condicion_ne_re_pa ?? "").trim().toUpperCase();
+      return ["NE", "RE", "PA"].includes(raw) ? raw : null;
     };
 
     const parseGrupoId = (gid) => {
@@ -113,6 +189,337 @@
       modal.classList.add("flex");
     }
 
+    function cambiarVista(vista) {
+      const esTrayectoria = vista === "trayectoria";
+      document.getElementById("vistaTrayectoria").classList.toggle("hidden", !esTrayectoria);
+      document.getElementById("vistaMatrizNeRePa").classList.toggle("hidden", esTrayectoria);
+
+      document.getElementById("wrapSelectAlumno").classList.toggle("hidden", !esTrayectoria);
+      document.getElementById("wrapInputBuscar").classList.toggle("hidden", !esTrayectoria);
+      document.getElementById("wrapBadgeSeguimiento").classList.toggle("hidden", !esTrayectoria);
+
+      const btnTray = document.getElementById("tabTrayectoria");
+      const btnMat = document.getElementById("tabMatrizNeRePa");
+
+      btnTray.className = esTrayectoria
+        ? "px-3 py-1.5 rounded-md text-xs font-semibold bg-blue-600 text-white transition"
+        : "px-3 py-1.5 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition";
+
+      btnMat.className = !esTrayectoria
+        ? "px-3 py-1.5 rounded-md text-xs font-semibold bg-blue-600 text-white transition"
+        : "px-3 py-1.5 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition";
+
+      if (!esTrayectoria) {
+        renderMatrizNeRePa();
+      }
+    }
+
+    function poblarFiltrosMatriz() {
+      const selGrado = document.getElementById("filtroGradoMatriz");
+      const selCarrera = document.getElementById("filtroCarreraMatriz");
+
+      const prevGrado = selGrado.value || "__ALL__";
+      const prevCarrera = selCarrera.value || "__ALL__";
+
+      const grados = [...new Set(
+        baseData
+          .map(r => String(r.grado_norm || r.cod_grado_sigu || "").trim())
+          .filter(Boolean)
+      )].sort();
+
+      const carreras = [...new Set(
+        baseData
+          .map(r => String(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu || "").trim())
+          .filter(Boolean)
+      )].sort();
+
+      selGrado.innerHTML = `<option value="__ALL__">Todos</option>` +
+        grados.map(g => `<option value="${g}">${g}</option>`).join("");
+      selCarrera.innerHTML = `<option value="__ALL__">Todas</option>` +
+        carreras.map(c => `<option value="${c}">${c}</option>`).join("");
+
+      if ([...selGrado.options].some(o => o.value === prevGrado)) selGrado.value = prevGrado;
+      if ([...selCarrera.options].some(o => o.value === prevCarrera)) selCarrera.value = prevCarrera;
+    }
+
+    function getFilasMatrizFiltradas() {
+      const fGrado = document.getElementById("filtroGradoMatriz").value;
+      const fCarrera = document.getElementById("filtroCarreraMatriz").value;
+
+      return baseData.filter(r => {
+        const cond = obtenerCondicionFila(r);
+        if (!cond) return false;
+
+        const per = obtenerPeriodoFila(r);
+        const anio = extraerAnioPeriodo(per);
+        if (anio === null || anio < 2024 || anio > 2026) return false;
+
+        const alum = String(r.cod_alumno ?? "").trim();
+        if (!alum) return false;
+
+        if (fGrado !== "__ALL__") {
+          const g = String(r.grado_norm || r.cod_grado_sigu || "").trim();
+          if (g !== fGrado) return false;
+        }
+        if (fCarrera !== "__ALL__") {
+          const c = String(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu || "").trim();
+          if (c !== fCarrera) return false;
+        }
+        return true;
+      });
+    }
+
+    function abrirDetalleCeldaNeRePa(condicion, periodo, filasCelda) {
+      const alumnosUnicosPeriodo = new Set(
+        filasCelda.map(r => String(r.cod_alumno ?? "").trim()).filter(Boolean)
+      );
+      const totalAparicionesTodosMeses = filasCelda.length;
+
+      const porMes = new Map();
+      filasCelda.forEach(r => {
+        const mes = obtenerMesInicioCalc(r);
+        const alum = String(r.cod_alumno ?? "").trim();
+        if (!porMes.has(mes)) {
+          porMes.set(mes, {
+            mes,
+            alumnosUnicos: new Set(),
+            totalFilas: 0,
+            motivos: new Map(),
+            estados: new Map(),
+          });
+        }
+        const entry = porMes.get(mes);
+        if (alum) entry.alumnosUnicos.add(alum);
+        entry.totalFilas += 1;
+
+        const mot = String(r.motivo_ne_re_pa ?? "").trim();
+        if (mot && mot !== "SIN_CURSO_NO_APLICA") {
+          entry.motivos.set(mot, (entry.motivos.get(mot) || 0) + 1);
+        }
+
+        const est = obtenerEstadoCalc(r);
+        if (est) {
+          entry.estados.set(est, (entry.estados.get(est) || 0) + 1);
+        }
+      });
+
+      const mesesOrdenados = [...porMes.values()].sort((a, b) => {
+        if (b.alumnosUnicos.size !== a.alumnosUnicos.size) {
+          return b.alumnosUnicos.size - a.alumnosUnicos.size;
+        }
+        return String(a.mes).localeCompare(String(b.mes));
+      });
+
+      const filasHtml = mesesOrdenados.map(item => {
+        const unicosMes = item.alumnosUnicos.size;
+        const totalMes = item.totalFilas;
+        const motivosTxt = [...item.motivos.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .map(([m, cnt]) => `${m} (${cnt})`)
+          .join(" · ");
+        const estadosTxt = [...item.estados.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .map(([e, cnt]) => `${e} (${cnt})`)
+          .join(" · ");
+        const listaCodigos = [...item.alumnosUnicos].sort().join(", ");
+
+        return `
+          <div class="bg-slate-800/80 border border-slate-700/80 rounded-lg p-3 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-semibold text-white text-sm">
+                mes_inicio_calc: <span class="text-sky-300">${item.mes}</span>
+              </div>
+              <div class="flex items-center gap-2 text-xs">
+                <span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-semibold">
+                  Únicos en periodo: ${unicosMes.toLocaleString()}
+                </span>
+                <span class="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-700/60 font-semibold">
+                  Total meses inicio: ${totalMes.toLocaleString()}
+                </span>
+              </div>
+            </div>
+            ${estadosTxt ? `<div class="text-[11px] text-slate-300">Estados calc: ${estadosTxt}</div>` : ""}
+            ${motivosTxt ? `<div class="text-[11px] text-slate-400">Motivos: ${motivosTxt}</div>` : ""}
+            <div class="text-[11px] text-slate-300 break-words pt-1 border-t border-slate-700/60">
+              <span class="text-slate-400">Alumnos (${unicosMes}):</span> ${listaCodigos || "—"}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const encabezadoResumen = `
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pb-2">
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">Condición / Periodo calc</div>
+            <div class="text-sm font-bold text-white mt-0.5">${condicion} · ${periodo}</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">Alumnos únicos en el periodo</div>
+            <div class="text-sm font-bold text-emerald-300 mt-0.5">${alumnosUnicosPeriodo.size.toLocaleString()}</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">Alumnos total (todos los meses inicio)</div>
+            <div class="text-sm font-bold text-indigo-300 mt-0.5">${totalAparicionesTodosMeses.toLocaleString()}</div>
+          </div>
+        </div>
+      `;
+
+      mostrarModal(
+        `Detalle ${condicion} · Periodo calc ${periodo} por mes_inicio_calc`,
+        encabezadoResumen + (filasHtml || `<div class="text-xs text-slate-400">Sin registros en este corte.</div>`)
+      );
+    }
+
+    function renderMatrizNeRePa() {
+      poblarFiltrosMatriz();
+      const filas = getFilasMatrizFiltradas();
+      const tabla = document.getElementById("tablaMatrizNeRePa");
+      const kpiWrap = document.getElementById("resumenKpisMatriz");
+
+      const periodos24_26 = [...new Set(filas.map(obtenerPeriodoFila).filter(Boolean))].sort(cmpPeriodo);
+      const condiciones = ["NE", "RE", "PA"];
+
+      const celdasMap = new Map();
+      const totalPorPeriodoAlumnos = new Map();
+      const totalPorCondicionAlumnos = new Map();
+      const todosAlumnosMatriz = new Set();
+
+      condiciones.forEach(c => totalPorCondicionAlumnos.set(c, new Set()));
+      periodos24_26.forEach(p => totalPorPeriodoAlumnos.set(p, new Set()));
+
+      filas.forEach(r => {
+        const cond = obtenerCondicionFila(r);
+        const per = obtenerPeriodoFila(r);
+        const alum = String(r.cod_alumno ?? "").trim();
+        if (!cond || !per || !alum) return;
+
+        const key = `${cond}__${per}`;
+        if (!celdasMap.has(key)) celdasMap.set(key, []);
+        celdasMap.get(key).push(r);
+
+        totalPorCondicionAlumnos.get(cond).add(alum);
+        totalPorPeriodoAlumnos.get(per).add(alum);
+        todosAlumnosMatriz.add(alum);
+      });
+
+      kpiWrap.innerHTML = `
+        <span class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-xs text-slate-200">
+          Periodos: <strong class="text-white">${periodos24_26.length}</strong>
+        </span>
+        <span class="px-2.5 py-1.5 rounded-lg bg-emerald-950/80 border border-emerald-800/60 text-xs text-emerald-300">
+          NE: <strong>${totalPorCondicionAlumnos.get("NE").size.toLocaleString()}</strong>
+        </span>
+        <span class="px-2.5 py-1.5 rounded-lg bg-amber-950/80 border border-amber-800/60 text-xs text-amber-300">
+          RE: <strong>${totalPorCondicionAlumnos.get("RE").size.toLocaleString()}</strong>
+        </span>
+        <span class="px-2.5 py-1.5 rounded-lg bg-sky-950/80 border border-sky-800/60 text-xs text-sky-300">
+          PA: <strong>${totalPorCondicionAlumnos.get("PA").size.toLocaleString()}</strong>
+        </span>
+      `;
+
+      if (!periodos24_26.length) {
+        tabla.innerHTML = `
+          <tbody>
+            <tr>
+              <td class="p-6 text-center text-slate-400">
+                No hay registros con condición NE / RE / PA en periodos de 2024 a 2026 para el filtro seleccionado.
+              </td>
+            </tr>
+          </tbody>
+        `;
+        return;
+      }
+
+      const badgeCondCls = {
+        NE: "bg-emerald-950 text-emerald-300 border-emerald-700/60",
+        RE: "bg-amber-950 text-amber-300 border-amber-700/60",
+        PA: "bg-sky-950 text-sky-300 border-sky-700/60",
+      };
+
+      const theadHtml = `
+        <thead class="bg-slate-950/90 text-slate-300 border-b border-slate-800">
+          <tr>
+            <th class="py-3 px-3.5 font-semibold sticky left-0 bg-slate-950 z-10 border-r border-slate-800 min-w-[120px]">Condición</th>
+            ${periodos24_26.map(p => `<th class="py-3 px-3 font-semibold text-center whitespace-nowrap border-r border-slate-800/60 min-w-[92px]">${p}</th>`).join("")}
+            <th class="py-3 px-3.5 font-semibold text-center whitespace-nowrap bg-slate-900">Total Únicos</th>
+          </tr>
+        </thead>
+      `;
+
+      const bodyRowsHtml = condiciones.map(cond => {
+        const totCondSet = totalPorCondicionAlumnos.get(cond);
+        const celdasHtml = periodos24_26.map(per => {
+          const filasCelda = celdasMap.get(`${cond}__${per}`) || [];
+          const unicosSet = new Set(filasCelda.map(x => String(x.cod_alumno ?? "").trim()).filter(Boolean));
+          const cantUnicos = unicosSet.size;
+          const totalMeses = filasCelda.length;
+
+          if (cantUnicos === 0) {
+            return `<td class="py-3 px-3 text-center text-slate-600 border-r border-slate-800/50">—</td>`;
+          }
+
+          return `
+            <td class="py-2 px-2 text-center border-r border-slate-800/50">
+              <button type="button"
+                data-cond="${cond}"
+                data-per="${per}"
+                class="btn-celda-ne-re-pa w-full rounded-lg py-2 px-2 bg-slate-800/80 hover:bg-slate-700/90 border border-slate-700/80 hover:border-sky-500/60 transition cursor-pointer group"
+                title="Clic para ver detalle por mes_inicio_calc">
+                <div class="text-sm font-bold text-white group-hover:text-sky-300">${cantUnicos.toLocaleString()}</div>
+                <div class="text-[10px] text-slate-400">(${totalMeses.toLocaleString()} reg.)</div>
+              </button>
+            </td>
+          `;
+        }).join("");
+
+        return `
+          <tr class="border-b border-slate-800/70 hover:bg-slate-900/40">
+            <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
+              <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs ${badgeCondCls[cond]}">${cond}</span>
+            </td>
+            ${celdasHtml}
+            <td class="py-3 px-3.5 text-center font-bold text-white bg-slate-900/90">
+              <div>${totCondSet.size.toLocaleString()}</div>
+              <div class="text-[10px] font-normal text-slate-400">(${filas.filter(x => obtenerCondicionFila(x) === cond).length.toLocaleString()} reg.)</div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      const filaTotalHtml = `
+        <tfoot class="bg-slate-950/90 border-t border-slate-700 font-semibold text-slate-200">
+          <tr>
+            <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800">Total Únicos Periodo</td>
+            ${periodos24_26.map(per => {
+              const setPer = totalPorPeriodoAlumnos.get(per);
+              const regsPer = filas.filter(x => obtenerPeriodoFila(x) === per).length;
+              return `
+                <td class="py-3 px-3 text-center border-r border-slate-800/50">
+                  <div class="text-sky-300 font-bold">${setPer.size.toLocaleString()}</div>
+                  <div class="text-[10px] font-normal text-slate-400">(${regsPer.toLocaleString()} reg.)</div>
+                </td>
+              `;
+            }).join("")}
+            <td class="py-3 px-3.5 text-center bg-slate-900 text-emerald-300 font-bold">
+              <div>${todosAlumnosMatriz.size.toLocaleString()}</div>
+              <div class="text-[10px] font-normal text-slate-400">(${filas.length.toLocaleString()} reg.)</div>
+            </td>
+          </tr>
+        </tfoot>
+      `;
+
+      tabla.innerHTML = theadHtml + `<tbody>${bodyRowsHtml}</tbody>` + filaTotalHtml;
+
+      tabla.querySelectorAll(".btn-celda-ne-re-pa").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const cond = btn.getAttribute("data-cond");
+          const per = btn.getAttribute("data-per");
+          const filasCelda = celdasMap.get(`${cond}__${per}`) || [];
+          abrirDetalleCeldaNeRePa(cond, per, filasCelda);
+        });
+      });
+    }
+
     function poblarAlumnos() {
       const select = document.getElementById("selectAlumno");
       const alumnos = [...new Set(baseData.map(r => String(r.cod_alumno ?? "").trim()).filter(Boolean))].sort();
@@ -123,6 +530,7 @@
         select.value = defaultAl;
         renderAlumno(defaultAl);
       }
+      renderMatrizNeRePa();
     }
 
     function renderAlumno(codAlumno) {
@@ -131,7 +539,7 @@
 
       const primera = rows[0];
       const progNombre = primera.carrera_unificada || primera.cod_carrera_canonico || primera.cod_carrera_sigu || "";
-      const periodosActivos = [...new Set(rows.filter(r => Number(r.es_valido_calculo) === 1).map(r => r.cod_periodo_calc || r.cod_periodo_sigu))];
+      const periodosActivos = [...new Set(rows.filter(r => Number(r.es_valido_calculo) === 1).map(obtenerPeriodoFila).filter(Boolean))];
       const grupoOrigen = rows.find(r => r.grupo_origen)?.grupo_origen || null;
       const gruposVivos = rows.map(r => r.grupo_inicio_actual).filter(Boolean);
       const grupoFinal = gruposVivos.length ? gruposVivos[gruposVivos.length - 1] : null;
@@ -150,11 +558,11 @@
       document.getElementById("hdrMeta").textContent =
         `Grupo Original: ${grupoOrigen ? `${gOriFmt.codigo} ${gOriFmt.mes}` : "Sin grupo C1"} · ` +
         `Grupo Vigente Final: ${grupoFinal ? `${gFinFmt.codigo} ${gFinFmt.mes}` : "—"} · ` +
-        `Periodos con actividad: ${periodosActivos.length}`;
+        `Periodos calc con actividad: ${periodosActivos.length}`;
 
       const porPeriodo = new Map();
       rows.forEach(r => {
-        const per = String(r.cod_periodo_calc || r.cod_periodo_sigu || "").trim();
+        const per = obtenerPeriodoFila(r);
         if (!per) return;
         if (!porPeriodo.has(per)) porPeriodo.set(per, []);
         porPeriodo.get(per).push(r);
@@ -176,24 +584,31 @@
         cursosAlumnoPorGrupoNivel.get(mapKey).add(cKey);
       });
 
-      periodosOrdenados.forEach((per, idx) => {
+      periodosOrdenados.forEach((per) => {
         const pRows = porPeriodo.get(per);
         const validRows = pRows.filter(x => Number(x.es_valido_calculo) === 1);
-        const gAct = validRows.find(x => x.grupo_inicio_actual)?.grupo_inicio_actual || null;
-        const nivAct = validRows.find(x => x.nivel_grupo)?.nivel_grupo || null;
+        const fuente = validRows.length ? validRows : pRows;
+
+        const gAct = fuente.find(x => x.grupo_inicio_actual)?.grupo_inicio_actual || null;
+        const nivAct = fuente.find(x => x.nivel_grupo)?.nivel_grupo || null;
+        const mesCalc = fuente.map(obtenerMesInicioCalc).find(m => m && m !== "SIN_MES_INICIO") || "—";
+        const estadoCalc = fuente.map(obtenerEstadoCalc).find(Boolean) || "SIN ESTADO";
+        const condCalc = fuente.map(obtenerCondicionFila).find(Boolean) || "—";
+        const motivoCalc = fuente.map(x => String(x.motivo_ne_re_pa ?? "").trim()).find(Boolean) || "";
 
         if (gAct) {
           if (!nivelesCursadosPorGrupo.has(gAct)) nivelesCursadosPorGrupo.set(gAct, new Set());
           if (nivAct) nivelesCursadosPorGrupo.get(gAct).add(Number(nivAct));
         }
 
-        let tipo = idx === 0 ? "NE" : "PA";
-        if (idx > 0 && validRows.length > 0) {
-          const prevRows = porPeriodo.get(periodosOrdenados[idx - 1]) || [];
-          const prevValidos = prevRows.filter(x => Number(x.es_valido_calculo) === 1).length;
-          if (prevValidos === 0) tipo = "RE";
-        }
-        etiquetaPasoPorPeriodo.set(per, { tipo, grupo: gAct, nivel: nivAct });
+        etiquetaPasoPorPeriodo.set(per, {
+          tipo: condCalc,
+          grupo: gAct,
+          nivel: nivAct,
+          mesCalc,
+          estadoCalc,
+          motivoCalc,
+        });
       });
 
       const gruposUnicos = [...new Set([grupoOrigen, ...gruposVivos].filter(Boolean))];
@@ -316,8 +731,8 @@
         const pRows = porPeriodo.get(per);
         const validRows = pRows.filter(x => Number(x.es_valido_calculo) === 1);
         const activo = validRows.length > 0;
-        const estadoTxt = activo ? (pRows[0].estado_mat || "Matriculado") : "Excluido";
         const infoPaso = etiquetaPasoPorPeriodo.get(per);
+        const estadoTxt = activo ? infoPaso.estadoCalc : "Excluido";
 
         const cursosMap = new Map();
         validRows.forEach(r => {
@@ -329,6 +744,7 @@
               ciclo: r.ciclo_curso ?? "—",
               alumnos: r.alumnos_en_curso ?? "—",
               promedio: r.promedio_curso ?? "—",
+              estadoFila: obtenerEstadoCalc(r),
             });
           }
         });
@@ -344,7 +760,9 @@
           ? "bg-emerald-900 text-emerald-200"
           : infoPaso.tipo === "RE"
           ? "bg-amber-900 text-amber-200"
-          : "bg-sky-900 text-sky-200";
+          : infoPaso.tipo === "PA"
+          ? "bg-sky-900 text-sky-200"
+          : "bg-slate-800 text-slate-300";
 
         const cursosPreviewHtml = cursosArr.slice(0, 3).map(c =>
           `<div class="text-xs text-slate-300 truncate">• <span class="font-semibold text-white">${c.cod_curso}</span> (C${c.ciclo} · ${c.alumnos} al.)</div>`
@@ -354,9 +772,9 @@
         const gFmt = parseGrupoId(infoPaso.grupo);
 
         const card = document.createElement("div");
-        card.className = `border ${cardCls} rounded-xl p-3.5 min-w-[235px] max-w-[245px] shrink-0 flex flex-col justify-between space-y-2.5`;
+        card.className = `border ${cardCls} rounded-xl p-3.5 min-w-[240px] max-w-[250px] shrink-0 flex flex-col justify-between space-y-2.5`;
         card.innerHTML = `
-          <div class="space-y-2">
+          <div class="space-y-1.5">
             <div class="flex items-center justify-between gap-2">
               <span class="font-bold text-sm text-white">${per}</span>
               <span class="text-xs ${activo ? "text-emerald-300" : "text-slate-400"}">${activo ? "✓ " : "— "}${estadoTxt}</span>
@@ -364,8 +782,11 @@
             <div class="text-xs text-slate-400">
               ${activo && infoPaso.grupo ? `Grupo: <span class="text-slate-200">${gFmt.codigo}</span> ${infoPaso.nivel ? `· N${infoPaso.nivel}` : ""}` : "Sin grupo activo"}
             </div>
+            <div class="text-[11px] text-slate-400">
+              Mes inicio calc: <span class="text-slate-200">${infoPaso.mesCalc}</span>
+            </div>
             ${activo ? `
-              <div class="flex items-center gap-1.5 text-xs">
+              <div class="flex items-center gap-1.5 text-xs pt-0.5">
                 <span class="px-1.5 py-0.5 rounded font-bold ${badgeTipoCls}">${infoPaso.tipo}</span>
                 <span class="text-slate-300">${cursosArr.length} curso(s) vál.</span>
               </div>
@@ -386,6 +807,7 @@
                 <div>
                   <span class="font-semibold text-white">${c.cod_curso}</span>
                   <span class="text-xs text-slate-400 ml-2">Ciclo ${c.ciclo}</span>
+                  <span class="text-xs text-emerald-300 ml-2">${c.estadoFila}</span>
                 </div>
                 <div class="text-xs text-slate-300">
                   <span>${c.alumnos} al.</span>
@@ -393,7 +815,7 @@
                 </div>
               </div>
             `).join("");
-            mostrarModal(`Alumno ${codAlumno} · Periodo ${per}`, htmlCursos);
+            mostrarModal(`Alumno ${codAlumno} · Periodo calc ${per} (${infoPaso.tipo})`, htmlCursos);
           });
         }
         ltEl.appendChild(card);
@@ -405,6 +827,12 @@
       modal.classList.add("hidden");
       modal.classList.remove("flex");
     });
+
+    document.getElementById("tabTrayectoria").addEventListener("click", () => cambiarVista("trayectoria"));
+    document.getElementById("tabMatrizNeRePa").addEventListener("click", () => cambiarVista("matriz"));
+
+    document.getElementById("filtroGradoMatriz").addEventListener("change", renderMatrizNeRePa);
+    document.getElementById("filtroCarreraMatriz").addEventListener("change", renderMatrizNeRePa);
 
     document.getElementById("selectAlumno").addEventListener("change", (e) => renderAlumno(e.target.value));
     document.getElementById("inputBuscar").addEventListener("input", (e) => {
