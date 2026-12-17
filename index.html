@@ -105,6 +105,14 @@
         : "inline-flex items-center px-3 py-2 rounded-lg text-xs font-medium bg-amber-950/70 text-amber-300 border border-amber-700/60";
     }
 
+    function mostrarModal(titulo, htmlCuerpo) {
+      document.getElementById("modalTitulo").textContent = titulo;
+      document.getElementById("modalCuerpo").innerHTML = htmlCuerpo;
+      const modal = document.getElementById("modalCursos");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
     function poblarAlumnos() {
       const select = document.getElementById("selectAlumno");
       const alumnos = [...new Set(baseData.map(r => String(r.cod_alumno ?? "").trim()).filter(Boolean))].sort();
@@ -155,6 +163,18 @@
       const periodosOrdenados = [...porPeriodo.keys()].sort(cmpPeriodo);
       const nivelesCursadosPorGrupo = new Map();
       const etiquetaPasoPorPeriodo = new Map();
+      const cursosAlumnoPorGrupoNivel = new Map();
+
+      rows.forEach(r => {
+        if (Number(r.es_valido_calculo) !== 1) return;
+        const gKey = String(r.grupo_inicio_actual || "").trim();
+        const nKey = Number(r.nivel_grupo || 0);
+        const cKey = String(r.cod_curso || "").trim();
+        if (!gKey || !nKey || !cKey) return;
+        const mapKey = `${gKey}__${nKey}`;
+        if (!cursosAlumnoPorGrupoNivel.has(mapKey)) cursosAlumnoPorGrupoNivel.set(mapKey, new Set());
+        cursosAlumnoPorGrupoNivel.get(mapKey).add(cKey);
+      });
 
       periodosOrdenados.forEach((per, idx) => {
         const pRows = porPeriodo.get(per);
@@ -187,15 +207,50 @@
           ? `Avance del Grupo de Inicio Original: ${fmt.codigo} ${fmt.mes} (N1 → N4)`
           : `Cohorte Acoplada · Salto #${gIdx}: ${fmt.codigo} ${fmt.mes} (N1 → N4)`;
 
-        const nivelesMeta = gruposData.filter(g => g.grupo_id === gid);
+        const nivelesMeta = gruposData.filter(g => String(g.grupo_id) === String(gid));
         const cursadosSet = nivelesCursadosPorGrupo.get(gid) || new Set();
 
         const cardsHtml = [1, 2, 3, 4].map(niv => {
-          const m = nivelesMeta.find(x => Number(x.nivel_grupo) === niv);
+          const mRows = nivelesMeta.filter(x => Number(x.nivel_grupo) === niv);
+          const m = mRows[0] || null;
           const cursado = cursadosSet.has(niv);
           const periodoNivel = m ? m.cod_periodo_calc : null;
           const alumnosNiv = m ? Number(m.alumnos_nivel || 0) : null;
           const pctNiv = m && m.pct_alumnos_ciclo != null ? `${Math.round(Number(m.pct_alumnos_ciclo) * 100)}%` : "";
+
+          const cursosNivelMap = new Map();
+          mRows.forEach(item => {
+            if (!item.cod_curso) return;
+            const cCod = String(item.cod_curso).trim();
+            if (!cursosNivelMap.has(cCod)) {
+              cursosNivelMap.set(cCod, {
+                cod_curso: cCod,
+                ciclo: item.ciclo_curso ?? niv,
+                alumnos: item.alumnos_en_curso ?? "—",
+              });
+            }
+          });
+          const cursosNivelArr = [...cursosNivelMap.values()];
+          const setAlumCursos = cursosAlumnoPorGrupoNivel.get(`${gid}__${niv}`) || new Set();
+
+          const cursosNivelHtml = cursosNivelArr.length
+            ? `
+              <div class="mt-2 pt-2 border-t border-slate-800/80 space-y-1">
+                ${cursosNivelArr.slice(0, 3).map(c => {
+                  const loCurso = setAlumCursos.has(c.cod_curso);
+                  return `
+                    <div class="flex items-center justify-between text-[11px] gap-1 ${loCurso ? "text-emerald-300 font-semibold" : "text-slate-300"}">
+                      <span class="truncate">${loCurso ? "✓ " : "• "}${c.cod_curso}</span>
+                      <span class="shrink-0 ${loCurso ? "text-emerald-300" : "text-slate-400"}">${c.alumnos} al.</span>
+                    </div>
+                  `;
+                }).join("")}
+                ${cursosNivelArr.length > 3
+                  ? `<button type="button" data-gid="${gid}" data-niv="${niv}" class="btn-ver-nivel text-[11px] text-sky-400 hover:text-sky-300 font-medium pt-0.5">+ ${cursosNivelArr.length - 3} curso(s) más (ver todos)</button>`
+                  : ""}
+              </div>
+            `
+            : `<div class="text-[11px] text-slate-500 mt-2">Sin cursos registrados</div>`;
 
           const borderCls = cursado
             ? "border-emerald-500/70 bg-emerald-950/30"
@@ -204,17 +259,20 @@
             : "border-slate-800 bg-slate-950/40 opacity-75";
 
           const badgeHtml = cursado
-            ? `<span class="inline-block mt-2 text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-900/80 text-emerald-300 border border-emerald-600/50">Cursó</span>`
+            ? `<span class="inline-block mt-1.5 text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-900/80 text-emerald-300 border border-emerald-600/50">Cursó</span>`
             : m && !isOrig && niv === 1
-            ? `<span class="inline-block mt-2 text-[11px] font-semibold px-2 py-0.5 rounded bg-purple-900/70 text-purple-200 border border-purple-500/40">Entró aquí</span>`
+            ? `<span class="inline-block mt-1.5 text-[11px] font-semibold px-2 py-0.5 rounded bg-purple-900/70 text-purple-200 border border-purple-500/40">Entró aquí</span>`
             : "";
 
           return `
-            <div class="border ${borderCls} rounded-lg p-3 min-w-0">
-              <div class="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">NIVEL ${niv}${niv === 1 ? " (INICIO)" : ""}</div>
-              <div class="text-sm font-bold text-slate-100 mt-1">${periodoNivel ? periodoNivel : "Sin apertura"}</div>
-              <div class="text-xs text-slate-400 mt-0.5">${alumnosNiv !== null ? `${alumnosNiv} alumnos ${pctNiv ? `(${pctNiv})` : ""}` : "—"}</div>
-              ${badgeHtml}
+            <div class="border ${borderCls} rounded-lg p-3 min-w-0 flex flex-col justify-between">
+              <div>
+                <div class="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">NIVEL ${niv}${niv === 1 ? " (INICIO)" : ""}</div>
+                <div class="text-sm font-bold text-slate-100 mt-1">${periodoNivel ? periodoNivel : "Sin apertura"}</div>
+                <div class="text-xs text-slate-400 mt-0.5">${alumnosNiv !== null ? `${alumnosNiv} alumnos ${pctNiv ? `(${pctNiv})` : ""}` : "—"}</div>
+                ${badgeHtml}
+              </div>
+              ${cursosNivelHtml}
             </div>
           `;
         }).join("");
@@ -223,8 +281,31 @@
         panelEl.className = `border ${isOrig ? "border-sky-800/70 bg-slate-900/80" : "border-purple-800/60 bg-slate-900/70"} rounded-xl p-4 space-y-3`;
         panelEl.innerHTML = `
           <div class="text-sm font-semibold ${isOrig ? "text-sky-300" : "text-purple-300"}">${tituloPanel}</div>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">${cardsHtml}</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">${cardsHtml}</div>
         `;
+
+        panelEl.querySelectorAll(".btn-ver-nivel").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const targetGid = btn.getAttribute("data-gid");
+            const targetNiv = Number(btn.getAttribute("data-niv"));
+            const items = gruposData.filter(x => String(x.grupo_id) === targetGid && Number(x.nivel_grupo) === targetNiv);
+            const setAlum = cursosAlumnoPorGrupoNivel.get(`${targetGid}__${targetNiv}`) || new Set();
+            const htmlItems = items.map(item => {
+              const loCurso = setAlum.has(String(item.cod_curso).trim());
+              return `
+                <div class="flex items-center justify-between bg-slate-800/80 border ${loCurso ? "border-emerald-600/60" : "border-slate-700/70"} rounded-lg px-3 py-2">
+                  <div>
+                    <span class="font-semibold ${loCurso ? "text-emerald-300" : "text-white"}">${loCurso ? "✓ " : ""}${item.cod_curso}</span>
+                    <span class="text-xs text-slate-400 ml-2">Ciclo ${item.ciclo_curso ?? targetNiv}</span>
+                  </div>
+                  <div class="text-xs text-slate-300">${item.alumnos_en_curso ?? "—"} al.</div>
+                </div>
+              `;
+            }).join("");
+            mostrarModal(`Grupo ${parseGrupoId(targetGid).codigo} · Nivel ${targetNiv}`, htmlItems);
+          });
+        });
+
         panelGrupos.appendChild(panelEl);
       });
 
@@ -299,29 +380,24 @@
 
         const btnVer = card.querySelector(".btn-ver-cursos");
         if (btnVer) {
-          btnVer.addEventListener("click", () => abrirModalCursos(codAlumno, per, cursosArr));
+          btnVer.addEventListener("click", () => {
+            const htmlCursos = cursosArr.map(c => `
+              <div class="flex items-center justify-between bg-slate-800/80 border border-slate-700/70 rounded-lg px-3 py-2">
+                <div>
+                  <span class="font-semibold text-white">${c.cod_curso}</span>
+                  <span class="text-xs text-slate-400 ml-2">Ciclo ${c.ciclo}</span>
+                </div>
+                <div class="text-xs text-slate-300">
+                  <span>${c.alumnos} al.</span>
+                  <span class="ml-2 text-slate-400">Prom: ${c.promedio}</span>
+                </div>
+              </div>
+            `).join("");
+            mostrarModal(`Alumno ${codAlumno} · Periodo ${per}`, htmlCursos);
+          });
         }
         ltEl.appendChild(card);
       });
-    }
-
-    function abrirModalCursos(codAlumno, periodo, cursosArr) {
-      document.getElementById("modalTitulo").textContent = `Alumno ${codAlumno} · Periodo ${periodo}`;
-      document.getElementById("modalCuerpo").innerHTML = cursosArr.map(c => `
-        <div class="flex items-center justify-between bg-slate-800/80 border border-slate-700/70 rounded-lg px-3 py-2">
-          <div>
-            <span class="font-semibold text-white">${c.cod_curso}</span>
-            <span class="text-xs text-slate-400 ml-2">Ciclo ${c.ciclo}</span>
-          </div>
-          <div class="text-xs text-slate-300">
-            <span>${c.alumnos} al.</span>
-            <span class="ml-2 text-slate-400">Prom: ${c.promedio}</span>
-          </div>
-        </div>
-      `).join("");
-      const modal = document.getElementById("modalCursos");
-      modal.classList.remove("hidden");
-      modal.classList.add("flex");
     }
 
     document.getElementById("btnCerrarModal").addEventListener("click", () => {
