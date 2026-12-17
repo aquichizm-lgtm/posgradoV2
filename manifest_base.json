@@ -1,0 +1,13 @@
+{
+  "base_actualizada": [
+    "base_actualizada_part1.json",
+    "base_actualizada_part2.json",
+    "base_actualizada_part3.json",
+    "base_actualizada_part4.json",
+    "base_actualizada_part5.json",
+    "base_actualizada_part6.json"
+  ],
+  "grupos_inicio": [
+    "grupos_inicio.json"
+  ]
+}
