@@ -611,6 +611,7 @@
         });
       });
 
+      const periodosCursadosSet = new Set(periodosActivos);
       const gruposUnicos = [...new Set([grupoOrigen, ...gruposVivos].filter(Boolean))];
       const panelGrupos = document.getElementById("panelGrupos");
       panelGrupos.innerHTML = "";
@@ -628,10 +629,13 @@
         const cardsHtml = [1, 2, 3, 4].map(niv => {
           const mRows = nivelesMeta.filter(x => Number(x.nivel_grupo) === niv);
           const m = mRows[0] || null;
-          const cursado = cursadosSet.has(niv);
           const periodoNivel = m ? m.cod_periodo_calc : null;
-          const alumnosNiv = m ? Number(m.alumnos_nivel || 0) : null;
-          const pctNiv = m && m.pct_alumnos_ciclo != null ? `${Math.round(Number(m.pct_alumnos_ciclo) * 100)}%` : "";
+          const cursado =
+            cursadosSet.has(niv) ||
+            Boolean(periodoNivel && periodosCursadosSet.has(String(periodoNivel).trim()));
+          const alumnosNiv = m ? Number(m.alumnos_nivel ?? m.mismos_alumnos_cohorte ?? 0) : null;
+          const pctRaw = m?.pct_alumnos_ciclo ?? m?.pct_cohorte_en_nivel;
+          const pctNiv = pctRaw != null ? `${Math.round(Number(pctRaw) * 100)}%` : "";
 
           const cursosNivelMap = new Map();
           mRows.forEach(item => {
