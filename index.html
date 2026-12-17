@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Trayectoria de Alumno y Grupos de Inicio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background-color: #0b1020; color: #e2e8f0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+    .scroll-x::-webkit-scrollbar { height: 8px; }
+    .scroll-x::-webkit-scrollbar-track { background: #111827; border-radius: 999px; }
+    .scroll-x::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+  </style>
+</head>
+<body class="min-h-screen p-4 md:p-6">
+  <div class="max-w-[1600px] mx-auto space-y-5">
+
+    <!-- Barra superior de selección -->
+    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex flex-wrap items-center gap-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Alumno (cod_alumno)</label>
+          <select id="selectAlumno" class="bg-slate-800 border border-slate-700 text-slate-100 text-sm rounded-lg px-3 py-2 min-w-[210px]"></select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Buscar código</label>
+          <input id="inputBuscar" type="text" placeholder="Ej. 2020900375" class="bg-slate-800 border border-slate-700 text-slate-100 text-sm rounded-lg px-3 py-2 w-44" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Seguimiento</label>
+          <span id="badgeSeguimiento" class="inline-flex items-center px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 border border-slate-700">—</span>
+        </div>
+      </div>
+
+      <div id="fallbackUpload" class="hidden flex flex-wrap items-center gap-2 text-xs text-amber-300">
+        <span>Cargar JSON locales:</span>
+        <label class="cursor-pointer bg-slate-800 hover:bg-slate-700 border border-slate-600 px-3 py-1.5 rounded-lg text-slate-200">
+          base_actualizada.json
+          <input id="fileBase" type="file" accept=".json" class="hidden" />
+        </label>
+        <label class="cursor-pointer bg-slate-800 hover:bg-slate-700 border border-slate-600 px-3 py-1.5 rounded-lg text-slate-200">
+          grupos_inicio.json
+          <input id="fileGrupos" type="file" accept=".json" class="hidden" />
+        </label>
+      </div>
+    </div>
+
+    <!-- Cabecera del alumno -->
+    <div id="cabeceraAlumno" class="bg-slate-900/70 border border-slate-800 rounded-xl p-4">
+      <div class="flex flex-wrap items-baseline gap-2">
+        <span class="text-slate-300 text-lg font-medium">Alumno:</span>
+        <span id="hdrAlumno" class="bg-blue-600 text-white font-bold px-2.5 py-0.5 rounded text-lg">—</span>
+        <span id="hdrPrograma" class="text-slate-400 text-sm"></span>
+      </div>
+      <div id="hdrMeta" class="text-xs text-slate-400 mt-1.5"></div>
+    </div>
+
+    <!-- Paneles de Grupos y Niveles (N1 -> N4) -->
+    <div id="panelGrupos" class="grid grid-cols-1 xl:grid-cols-2 gap-4"></div>
+
+    <!-- Línea de tiempo por periodo -->
+    <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-3">
+      <h2 class="text-base font-semibold text-slate-100">Línea de tiempo del alumno y grupo vigente en cada periodo</h2>
+      <div id="lineaTiempo" class="flex gap-3 overflow-x-auto scroll-x pb-2"></div>
+    </div>
+  </div>
+
+  <!-- Modal de detalle de cursos -->
+  <div id="modalCursos" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-lg w-full p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 id="modalTitulo" class="font-semibold text-slate-100">Cursos del periodo</h3>
+        <button id="btnCerrarModal" class="text-slate-400 hover:text-white text-sm px-2 py-1">✕</button>
+      </div>
+      <div id="modalCuerpo" class="space-y-1.5 text-sm max-h-80 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <script>
+    let baseData = [];
+    let gruposData = [];
+
+    const ordenPeriodo = (p) => {
+      const s = String(p || "").trim();
+      const m = s.match(/^(\d{4})(1U|2U|3U|0U)?$/);
+      if (m) {
+        const tramo = { "1U": 1, "2U": 2, "3U": 3, "0U": 0 }[m[2] || "9"] ?? 9;
+        return [parseInt(m[1], 10), tramo, s];
+      }
+      return [9999, 9, s];
+    };
+
+    const cmpPeriodo = (a, b) => {
+      const oa = ordenPeriodo(a), ob = ordenPeriodo(b);
+      if (oa[0] !== ob[0]) return oa[0] - ob[0];
+      if (oa[1] !== ob[1]) return oa[1] - ob[1];
+      return oa[2].localeCompare(ob[2]);
+    };
+
+    const parseGrupoId = (gid) => {
+      if (!gid) return { codigo: "—", mes: "—" };
+      const parts = String(gid).split("_");
+      // Busca tokens tipo 20202U y 202006
+      const per = parts.find(x => /^\d{4}(1U|2U|3U|0U)$/.test(x)) || gid;
+      const mes = parts.find(x => /^\d{6}$/.test(x)) || "";
+      return { codigo: per, mes: mes ? `(${mes})` : "" };
+    };
+
+    function poblarAlumnos() {
+      const select = document.getElementById("selectAlumno");
+      const alumnos = [...new Set(baseData.map(r => String(r.cod_alumno ?? "").trim()).filter(Boolean))].sort();
+      select.innerHTML = alumnos.map(a => `<option value="${a}">${a}</option>`).join("");
+      if (alumnos.length > 0) {
+        const defaultAl = alumnos.includes("2020900375") ? "2020900375" : alumnos[0];
+        select.value = defaultAl;
+        renderAlumno(defaultAl);
+      }
+    }
+
+    function renderAlumno(codAlumno) {
+      const rows = baseData.filter(r => String(r.cod_alumno ?? "").trim() === String(codAlumno).trim());
+      if (!rows.length) return;
+
+      const primera = rows[0];
+      const progNombre = primera.carrera_unificada || primera.cod_carrera_canonico || primera.cod_carrera_sigu || "";
+      const periodosActivos = [...new Set(rows.filter(r => Number(r.es_valido_calculo) === 1).map(r => r.cod_periodo_calc || r.cod_periodo_sigu))];
+      const grupoOrigen = rows.find(r => r.grupo_origen)?.grupo_origen || null;
+      const gruposVivos = rows.map(r => r.grupo_inicio_actual).filter(Boolean);
+      const grupoFinal = gruposVivos.length ? gruposVivos[gruposVivos.length - 1] : null;
+      const seg = primera.SEGUIMIENTO_GRUPO || "REGULAR";
+
+      const badge = document.getElementById("badgeSeguimiento");
+      badge.textContent = seg;
+      badge.className = seg === "REGULAR"
+        ? "inline-flex items-center px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-950 text-emerald-300 border border-emerald-700"
+        : "inline-flex items-center px-3 py-2 rounded-lg text-xs font-semibold bg-amber-950 text-amber-300 border border-amber-700";
+
+      document.getElementById("hdrAlumno").textContent = codAlumno;
+      document.getElementById("hdrPrograma").textContent = progNombre ? `(${progNombre})` : "";
+      const gOriFmt = parseGrupoId(grupoOrigen);
+      const gFinFmt = parseGrupoId(grupoFinal);
+      document.getElementById("hdrMeta").textContent =
+        `Grupo Original: ${grupoOrigen ? `${gOriFmt.codigo} ${gOriFmt.mes}` : "Sin grupo C1"} · ` +
+        `Grupo Vigente Final: ${grupoFinal ? `${gFinFmt.codigo} ${gFinFmt.mes}` : "—"} · ` +
+        `Periodos con actividad: ${periodosActivos.length}`;
+
+      // Mapear periodos y niveles cursados por el alumno
+      const porPeriodo = new Map();
+      rows.forEach(r => {
+        const per = String(r.cod_periodo_calc || r.cod_periodo_sigu || "").trim();
+        if (!per) return;
+        if (!porPeriodo.has(per)) porPeriodo.set(per, []);
+        porPeriodo.get(per).push(r);
+      });
+
+      const periodosOrdenados = [...porPeriodo.keys()].sort(cmpPeriodo);
+      const nivelesCursadosPorGrupo = new Map(); // grupo_id -> Set(nivel_grupo)
+      const etiquetaPasoPorPeriodo = new Map(); // periodo -> { tipo, grupo, nivel }
+
+      periodosOrdenados.forEach((per, idx) => {
+        const pRows = porPeriodo.get(per);
+        const validRows = pRows.filter(x => Number(x.es_valido_calculo) === 1);
+        const gAct = validRows.find(x => x.grupo_inicio_actual)?.grupo_inicio_actual || null;
+        const nivAct = validRows.find(x => x.nivel_grupo)?.nivel_grupo || null;
+
+        if (gAct) {
+          if (!nivelesCursadosPorGrupo.has(gAct)) nivelesCursadosPorGrupo.set(gAct, new Set());
+          if (nivAct) nivelesCursadosPorGrupo.get(gAct).add(Number(nivAct));
+        }
+
+        let tipo = idx === 0 ? "NE" : "PA";
+        if (idx > 0 && validRows.length > 0) {
+          const prevRows = porPeriodo.get(periodosOrdenados[idx - 1]) || [];
+          const prevValidos = prevRows.filter(x => Number(x.es_valido_calculo) === 1).length;
+          if (prevValidos === 0) tipo = "RE";
+        }
+        etiquetaPasoPorPeriodo.set(per, { tipo, grupo: gAct, nivel: nivAct });
+      });
+
+      // Construir tarjetas de grupos (Original y Acoplados)
+      const gruposUnicos = [...new Set([grupoOrigen, ...gruposVivos].filter(Boolean))];
+      const panelGrupos = document.getElementById("panelGrupos");
+      panelGrupos.innerHTML = "";
+
+      gruposUnicos.forEach((gid, gIdx) => {
+        const isOrig = gid === grupoOrigen;
+        const fmt = parseGrupoId(gid);
+        const tituloPanel = isOrig
+          ? `Avance del Grupo de Inicio Original: ${fmt.codigo} ${fmt.mes} (N1 → N4)`
+          : `Cohorte Acoplada · Salto #${gIdx}: ${fmt.codigo} ${fmt.mes} (N1 → N4)`;
+
+        const nivelesMeta = gruposData.filter(g => g.grupo_id === gid);
+        const cursadosSet = nivelesCursadosPorGrupo.get(gid) || new Set();
+
+        const cardsHtml = [1, 2, 3, 4].map(niv => {
+          const m = nivelesMeta.find(x => Number(x.nivel_grupo) === niv);
+          const cursado = cursadosSet.has(niv);
+          const periodoNivel = m ? m.cod_periodo_calc : null;
+          const alumnosNiv = m ? Number(m.alumnos_nivel || 0) : null;
+          const pctNiv = m && m.pct_alumnos_ciclo != null ? `${Math.round(Number(m.pct_alumnos_ciclo) * 100)}%` : "";
+
+          const borderCls = cursado
+            ? "border-emerald-500/70 bg-emerald-950/30"
+            : m
+            ? "border-sky-800/60 bg-slate-950/60"
+            : "border-slate-800 bg-slate-950/40 opacity-75";
+
+          const badgeHtml = cursado
+            ? `<span class="inline-block mt-2 text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-900/80 text-emerald-300 border border-emerald-600/50">Cursó</span>`
+            : m && !isOrig && niv === 1
+            ? `<span class="inline-block mt-2 text-[11px] font-semibold px-2 py-0.5 rounded bg-purple-900/70 text-purple-200 border border-purple-500/40">Entró aquí</span>`
+            : "";
+
+          return `
+            <div class="border ${borderCls} rounded-lg p-3 min-w-0">
+              <div class="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">NIVEL ${niv}${niv === 1 ? " (INICIO)" : ""}</div>
+              <div class="text-sm font-bold text-slate-100 mt-1">${periodoNivel ? periodoNivel : "Sin apertura"}</div>
+              <div class="text-xs text-slate-400 mt-0.5">${alumnosNiv !== null ? `${alumnosNiv} alumnos ${pctNiv ? `(${pctNiv})` : ""}` : "—"}</div>
+              ${badgeHtml}
+            </div>
+          `;
+        }).join("");
+
+        const panelEl = document.createElement("div");
+        panelEl.className = `border ${isOrig ? "border-sky-800/70 bg-slate-900/80" : "border-purple-800/60 bg-slate-900/70"} rounded-xl p-4 space-y-3`;
+        panelEl.innerHTML = `
+          <div class="text-sm font-semibold ${isOrig ? "text-sky-300" : "text-purple-300"}">${tituloPanel}</div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">${cardsHtml}</div>
+        `;
+        panelGrupos.appendChild(panelEl);
+      });
+
+      // Línea de tiempo por periodo
+      const ltEl = document.getElementById("lineaTiempo");
+      ltEl.innerHTML = "";
+
+      periodosOrdenados.forEach(per => {
+        const pRows = porPeriodo.get(per);
+        const validRows = pRows.filter(x => Number(x.es_valido_calculo) === 1);
+        const activo = validRows.length > 0;
+        const estadoTxt = activo ? (pRows[0].estado_mat || "Matriculado") : "Excluido";
+        const infoPaso = etiquetaPasoPorPeriodo.get(per);
+
+        // Cursos únicos en el periodo
+        const cursosMap = new Map();
+        validRows.forEach(r => {
+          if (!r.cod_curso) return;
+          const key = String(r.cod_curso);
+          if (!cursosMap.has(key)) {
+            cursosMap.set(key, {
+              cod_curso: key,
+              ciclo: r.ciclo_curso ?? "—",
+              alumnos: r.alumnos_en_curso ?? "—",
+              promedio: r.promedio_curso ?? "—",
+            });
+          }
+        });
+        const cursosArr = [...cursosMap.values()];
+
+        const cardCls = activo
+          ? (infoPaso.grupo === grupoOrigen
+              ? "border-emerald-600/70 bg-emerald-950/20"
+              : "border-purple-600/70 bg-purple-950/20")
+          : "border-slate-800 bg-slate-950/50 opacity-75";
+
+        const badgeTipoCls = infoPaso.tipo === "NE"
+          ? "bg-emerald-900 text-emerald-200"
+          : infoPaso.tipo === "RE"
+          ? "bg-amber-900 text-amber-200"
+          : "bg-sky-900 text-sky-200";
+
+        const cursosPreviewHtml = cursosArr.slice(0, 3).map(c =>
+          `<div class="text-xs text-slate-300 truncate">• <span class="font-semibold text-white">${c.cod_curso}</span> (C${c.ciclo} · ${c.alumnos} al.)</div>`
+        ).join("");
+
+        const extraCount = cursosArr.length - 3;
+        const gFmt = parseGrupoId(infoPaso.grupo);
+
+        const card = document.createElement("div");
+        card.className = `border ${cardCls} rounded-xl p-3.5 min-w-[235px] max-w-[245px] shrink-0 flex flex-col justify-between space-y-2.5`;
+        card.innerHTML = `
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-sm text-white">${per}</span>
+              <span class="text-xs ${activo ? "text-emerald-300" : "text-slate-400"}">${activo ? "✓ " : "— "}${estadoTxt}</span>
+            </div>
+            <div class="text-xs text-slate-400">
+              ${activo && infoPaso.grupo ? `Grupo: <span class="text-slate-200">${gFmt.codigo}</span> ${infoPaso.nivel ? `· N${infoPaso.nivel}` : ""}` : "Sin grupo activo"}
+            </div>
+            ${activo ? `
+              <div class="flex items-center gap-1.5 text-xs">
+                <span class="px-1.5 py-0.5 rounded font-bold ${badgeTipoCls}">${infoPaso.tipo}</span>
+                <span class="text-slate-300">${cursosArr.length} curso(s) vál.</span>
+              </div>
+              <div class="space-y-1 pt-1 border-t border-slate-800/80">
+                ${cursosPreviewHtml || `<div class="text-xs text-slate-400">Sin detalle de cursos</div>`}
+                ${extraCount > 0 ? `<div class="text-[11px] text-slate-400">+ ${extraCount} curso(s) más</div>` : ""}
+              </div>
+            ` : `<div class="text-xs text-slate-500 pt-2">Sin matrícula válida en periodo</div>`}
+          </div>
+          ${cursosArr.length > 0 ? `<button data-per="${per}" class="btn-ver-cursos text-left text-xs text-sky-400 hover:text-sky-300 font-medium pt-1">Ver ${cursosArr.length} curso(s) →</button>` : ""}
+        `;
+
+        const btnVer = card.querySelector(".btn-ver-cursos");
+        if (btnVer) {
+          btnVer.addEventListener("click", () => abrirModalCursos(codAlumno, per, cursosArr));
+        }
+        ltEl.appendChild(card);
+      });
+    }
+
+    function abrirModalCursos(codAlumno, periodo, cursosArr) {
+      document.getElementById("modalTitulo").textContent = `Alumno ${codAlumno} · Periodo ${periodo}`;
+      document.getElementById("modalCuerpo").innerHTML = cursosArr.map(c => `
+        <div class="flex items-center justify-between bg-slate-800/80 border border-slate-700/70 rounded-lg px-3 py-2">
+          <div>
+            <span class="font-semibold text-white">${c.cod_curso}</span>
+            <span class="text-xs text-slate-400 ml-2">Ciclo ${c.ciclo}</span>
+          </div>
+          <div class="text-xs text-slate-300">
+            <span>${c.alumnos} al.</span>
+            <span class="ml-2 text-slate-400">Prom: ${c.promedio}</span>
+          </div>
+        </div>
+      `).join("");
+      const modal = document.getElementById("modalCursos");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    document.getElementById("btnCerrarModal").addEventListener("click", () => {
+      const modal = document.getElementById("modalCursos");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    });
+
+    document.getElementById("selectAlumno").addEventListener("change", (e) => renderAlumno(e.target.value));
+    document.getElementById("inputBuscar").addEventListener("input", (e) => {
+      const q = e.target.value.trim();
+      if (!q) return;
+      const sel = document.getElementById("selectAlumno");
+      const match = [...sel.options].find(o => o.value.includes(q));
+      if (match) {
+        sel.value = match.value;
+        renderAlumno(match.value);
+      }
+    });
+
+    // Carga automática en Vercel / servidor local + respaldo manual por archivo
+    async function init() {
+      try {
+        const [rBase, rGrupos] = await Promise.all([
+          fetch("./base_actualizada.json"),
+          fetch("./grupos_inicio.json"),
+        ]);
+        if (!rBase.ok || !rGrupos.ok) throw new Error("No se encontraron los JSON en la raíz");
+        baseData = await rBase.json();
+        gruposData = await rGrupos.json();
+        poblarAlumnos();
+      } catch (err) {
+        document.getElementById("fallbackUpload").classList.remove("hidden");
+        document.getElementById("hdrMeta").textContent =
+          "Sube base_actualizada.json y grupos_inicio.json a la raíz del repo en Vercel (o cárgalos aquí en local).";
+      }
+    }
+
+    const leerArchivoJson = (inputEl, setter) => {
+      inputEl.addEventListener("change", (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          setter(JSON.parse(reader.result));
+          if (baseData.length && gruposData.length) poblarAlumnos();
+        };
+        reader.readAsText(file, "utf-8");
+      });
+    };
+
+    leerArchivoJson(document.getElementById("fileBase"), (d) => { baseData = d; });
+    leerArchivoJson(document.getElementById("fileGrupos"), (d) => { gruposData = d; });
+
+    init();
+  </script>
+</body>
+</html>
