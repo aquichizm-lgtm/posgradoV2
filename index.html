@@ -618,15 +618,22 @@
 
       gruposUnicos.forEach((gid, gIdx) => {
         const isOrig = gid === grupoOrigen;
+        const esAux = String(gid).startsWith("G_AUX_");
         const fmt = parseGrupoId(gid);
         const tituloPanel = isOrig
           ? `Avance del Grupo de Inicio Original: ${fmt.codigo} ${fmt.mes} (N1 → N4)`
+          : esAux
+          ? `Grupo Auxiliar · Salto #${gIdx}: ${fmt.codigo} ${fmt.mes}`
           : `Cohorte Acoplada · Salto #${gIdx}: ${fmt.codigo} ${fmt.mes} (N1 → N4)`;
 
         const nivelesMeta = gruposData.filter(g => String(g.grupo_id) === String(gid));
         const cursadosSet = nivelesCursadosPorGrupo.get(gid) || new Set();
 
-        const cardsHtml = [1, 2, 3, 4].map(niv => {
+        const nivelesAMostrar = esAux
+          ? [...new Set(nivelesMeta.map(x => Number(x.nivel_grupo)).filter(n => n > 0))].sort((a, b) => a - b)
+          : [1, 2, 3, 4];
+
+        const cardsHtml = nivelesAMostrar.map(niv => {
           const mRows = nivelesMeta.filter(x => Number(x.nivel_grupo) === niv);
           const m = mRows[0] || null;
           const periodoNivel = m ? m.cod_periodo_calc : null;
@@ -679,14 +686,14 @@
 
           const badgeHtml = cursado
             ? `<span class="inline-block mt-1.5 text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-900/80 text-emerald-300 border border-emerald-600/50">Cursó</span>`
-            : m && !isOrig && niv === 1
+            : m && !isOrig && !esAux && niv === 1
             ? `<span class="inline-block mt-1.5 text-[11px] font-semibold px-2 py-0.5 rounded bg-purple-900/70 text-purple-200 border border-purple-500/40">Entró aquí</span>`
             : "";
 
           return `
             <div class="border ${borderCls} rounded-lg p-3 min-w-0 flex flex-col justify-between">
               <div>
-                <div class="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">NIVEL ${niv}${niv === 1 ? " (INICIO)" : ""}</div>
+                <div class="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">NIVEL ${niv}${niv === 1 && !esAux ? " (INICIO)" : ""}</div>
                 <div class="text-sm font-bold text-slate-100 mt-1">${periodoNivel ? periodoNivel : "Sin apertura"}</div>
                 <div class="text-xs text-slate-400 mt-0.5">${alumnosNiv !== null ? `${alumnosNiv} alumnos ${pctNiv ? `(${pctNiv})` : ""}` : "—"}</div>
                 ${badgeHtml}
@@ -697,10 +704,10 @@
         }).join("");
 
         const panelEl = document.createElement("div");
-        panelEl.className = `border ${isOrig ? "border-sky-800/70 bg-slate-900/80" : "border-purple-800/60 bg-slate-900/70"} rounded-xl p-4 space-y-3`;
+        panelEl.className = `border ${isOrig ? "border-sky-800/70 bg-slate-900/80" : esAux ? "border-slate-700/80 bg-slate-900/60" : "border-purple-800/60 bg-slate-900/70"} rounded-xl p-4 space-y-3`;
         panelEl.innerHTML = `
-          <div class="text-sm font-semibold ${isOrig ? "text-sky-300" : "text-purple-300"}">${tituloPanel}</div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">${cardsHtml}</div>
+          <div class="text-sm font-semibold ${isOrig ? "text-sky-300" : esAux ? "text-slate-300" : "text-purple-300"}">${tituloPanel}</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 ${nivelesAMostrar.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-2"} gap-2.5">${cardsHtml}</div>
         `;
 
         panelEl.querySelectorAll(".btn-ver-nivel").forEach(btn => {
