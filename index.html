@@ -152,6 +152,17 @@
       return `${anio + 1}1U`;
     };
 
+    const correrPeriodoAnterior = (per) => {
+      const s = String(per || "").trim();
+      const m = s.match(/^(\d{4})(1U|2U|3U)$/);
+      if (!m) return null;
+      const anio = parseInt(m[1], 10);
+      const tramo = m[2];
+      if (tramo === "3U") return `${anio}2U`;
+      if (tramo === "2U") return `${anio}1U`;
+      return `${anio - 1}3U`;
+    };
+
     const extraerAnioPeriodo = (per) => {
       const m = String(per || "").trim().match(/^(\d{4})/);
       return m ? parseInt(m[1], 10) : null;
@@ -358,11 +369,64 @@
       return true;
     }
 
-    function abrirDetalleCeldaNeRePa(condicion, periodo, filasCelda) {
+    function construirMapaAlumnosConCursoPorPeriodo(filasBaseFiltradas) {
+      const mapa = new Map();
+      filasBaseFiltradas.forEach(r => {
+        const per = obtenerPeriodoFila(r);
+        const alum = String(r.cod_alumno ?? "").trim();
+        const cur = String(r.cod_curso ?? "").trim();
+        const val = Number(r.es_valido_calculo);
+        if (!per || !alum || !cur) return;
+        if (val === 1 || Number.isNaN(val)) {
+          if (!mapa.has(per)) mapa.set(per, new Set());
+          mapa.get(per).add(alum);
+        }
+      });
+      return mapa;
+    }
+
+    function calcularDesgloseEgresadosPeriodo(periodoMostrado, filasEgresados, cursosPorPeriodoMap) {
+      const perAnterior = correrPeriodoAnterior(periodoMostrado);
+      const setPrev = perAnterior ? (cursosPorPeriodoMap.get(perAnterior) || new Set()) : new Set();
+
+      const unicosEg = new Set(
+        filasEgresados.map(r => String(r.cod_alumno ?? "").trim()).filter(Boolean)
+      );
+      const conCursoPrev = new Set([...unicosEg].filter(a => setPrev.has(a)));
+      const sinCursoPrev = new Set([...unicosEg].filter(a => !setPrev.has(a)));
+
+      return {
+        perAnterior: perAnterior || "—",
+        total: unicosEg.size,
+        conCursoPrev,
+        sinCursoPrev,
+      };
+    }
+
+    function abrirDetalleCeldaNeRePa(condicion, periodo, filasCelda, cursosPorPeriodoMap = new Map()) {
       const alumnosUnicosPeriodo = new Set(
         filasCelda.map(r => String(r.cod_alumno ?? "").trim()).filter(Boolean)
       );
       const totalAparicionesTodosMeses = filasCelda.length;
+
+      let extraEgresadosHtml = "";
+      if (condicion === "EGRESADOS") {
+        const d = calcularDesgloseEgresadosPeriodo(periodo, filasCelda, cursosPorPeriodoMap);
+        extraEgresadosHtml = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pb-2">
+            <div class="bg-emerald-950/50 border border-emerald-700/60 rounded-lg p-2.5">
+              <div class="text-[11px] text-emerald-300">Con ≥1 curso en ${d.perAnterior}</div>
+              <div class="text-sm font-bold text-white mt-0.5">${d.conCursoPrev.size.toLocaleString()}</div>
+              <div class="text-[11px] text-slate-300 break-words mt-1">${[...d.conCursoPrev].sort().join(", ") || "—"}</div>
+            </div>
+            <div class="bg-amber-950/50 border border-amber-700/60 rounded-lg p-2.5">
+              <div class="text-[11px] text-amber-300">Sin cursos en ${d.perAnterior}</div>
+              <div class="text-sm font-bold text-white mt-0.5">${d.sinCursoPrev.size.toLocaleString()}</div>
+              <div class="text-[11px] text-slate-300 break-words mt-1">${[...d.sinCursoPrev].sort().join(", ") || "—"}</div>
+            </div>
+          </div>
+        `;
+      }
 
       const porMes = new Map();
       filasCelda.forEach(r => {
@@ -457,7 +521,7 @@
 
       mostrarModal(
         `Detalle ${condicion} · Periodo ${periodo}`,
-        encabezadoResumen + (filasHtml || `<div class="text-xs text-slate-400">Sin registros en este corte.</div>`)
+        encabezadoResumen + extraEgresadosHtml + (filasHtml || `<div class="text-xs text-slate-400">Sin registros en este corte.</div>`)
       );
     }
 
@@ -471,6 +535,8 @@
         if (!alum) return false;
         return pasaFiltroGradoCarrera(r, fGrado, fCarrera);
       });
+
+      const cursosPorPeriodoMap = construirMapaAlumnosConCursoPorPeriodo(filasBaseFiltradas);
 
       // Egresados desplazados +1 periodo (ej. 20252U -> 20253U)
       const egresadosPorPeriodoCorrido = new Map();
@@ -626,7 +692,7 @@
         <thead class="bg-slate-950/90 text-slate-300 border-b border-slate-800">
           <tr>
             <th class="py-3 px-3.5 font-semibold sticky left-0 bg-slate-950 z-10 border-r border-slate-800 min-w-[185px]">Condición</th>
-            ${periodos24_26.map(p => `<th class="py-3 px-3 font-semibold text-center whitespace-nowrap border-r border-slate-800/60 min-w-[96px]">${p}</th>`).join("")}
+            ${periodos24_26.map(p => `<th class="py-3 px-3 font-semibold text-center whitespace-nowrap border-r border-slate-800/60 min-w-[104px]">${p}</th>`).join("")}
             <th class="py-3 px-3.5 font-semibold text-center whitespace-nowrap bg-slate-900">Total / TE</th>
           </tr>
         </thead>
@@ -646,7 +712,7 @@
         </tr>
       `;
 
-      // Fila 2: EGRESADOS (+1P) — sin recuadro, estilo limpio (con clic al modal)
+      // Fila 2: EGRESADOS (+1P) — sin recuadro, con desglose prev/sin en tooltip y modal
       const filaEgresadosHtml = `
         <tr class="border-b border-slate-800/70 hover:bg-slate-900/40">
           <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
@@ -658,15 +724,16 @@
             if (cantEg === 0) {
               return `<td class="py-3 px-3 text-center text-slate-600 border-r border-slate-800/50">—</td>`;
             }
+            const d = calcularDesgloseEgresadosPeriodo(per, filasEg, cursosPorPeriodoMap);
             return `
               <td class="py-3 px-3 text-center border-r border-slate-800/50">
                 <button type="button"
                   data-cond="EGRESADOS"
                   data-per="${per}"
                   class="btn-celda-ne-re-pa w-full py-1 px-1 text-center cursor-pointer group hover:underline"
-                  title="Egresados desplazados +1 periodo hacia ${per} (clic para detalle)">
+                  title="Egresados desplazados +1 periodo hacia ${per} · Con curso en ${d.perAnterior}: ${d.conCursoPrev.size} · Sin curso: ${d.sinCursoPrev.size}">
                   <div class="text-sm font-bold text-violet-200 group-hover:text-white">${cantEg.toLocaleString()}</div>
-                  <div class="text-[10px] font-normal text-slate-400">(${filasEg.length.toLocaleString()} reg.)</div>
+                  <div class="text-[10px] font-normal text-slate-400">prev ${d.conCursoPrev.size} · sin ${d.sinCursoPrev.size}</div>
                 </button>
               </td>
             `;
@@ -808,7 +875,7 @@
             : cond === "INTRA"
             ? (intraFilasPorPeriodo.get(per) || [])
             : (celdasMap.get(`${cond}__${per}`) || []);
-          abrirDetalleCeldaNeRePa(cond, per, filasCelda);
+          abrirDetalleCeldaNeRePa(cond, per, filasCelda, cursosPorPeriodoMap);
         });
       });
     }
