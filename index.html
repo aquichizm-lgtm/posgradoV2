@@ -81,7 +81,8 @@
               Egresados desplazados +1 periodo (ej. <span class="text-slate-200 font-medium">20252U → 20253U</span>).
               <span class="text-slate-200 font-medium">PRIOR INTAKE</span> = arrastre anterior ·
               <span class="text-slate-200 font-medium">DESERTORES / NO INICIADO</span> = PRIOR INTAKE − RE − EGRESADOS ·
-              <span class="text-slate-200 font-medium">TE</span> = base (RE ∪ PA ∪ NE) menos únicos en abandono/retiro/reserva (clic para ver alumnos).
+              <span class="text-slate-200 font-medium">INTRA</span> = bajas en base (RE ∪ PA ∪ NE) ·
+              <span class="text-slate-200 font-medium">TE</span> = (NE + RE + PA) − EGRESADOS − INTRA.
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-3">
@@ -109,7 +110,7 @@
 
   </div>
 
-  <!-- Modal de detalle de cursos / celda NE-RE-PA / EGRESADOS / INTRA / TE -->
+  <!-- Modal de detalle de cursos / celda NE-RE-PA / EGRESADOS / INTRA -->
   <div id="modalCursos" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-50">
     <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-3xl w-full p-5 space-y-3">
       <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
@@ -216,26 +217,13 @@
       return normalizarEstadoTexto(r.estado_mat ?? r.estado);
     };
 
-    const esFilaAbandono = (r, estadoCalc) => {
-      const prom = Number(r?.promedio_curso ?? r?.promedio);
-      const estBase = normalizarEstadoTexto(r?.estado_mat ?? r?.estado);
-      return estadoCalc === "ABANDONO" || (prom === -1 && estBase.includes("MATRICUL"));
-    };
-
+    // Fuente única de estado del periodo: estado_periodo_calc
     const esFilaBajaIntraciclo = (r) => {
-      const estCalc = obtenerEstadoCalc(r);
       const estPer = normalizarEstadoTexto(r?.estado_periodo_calc);
-      const fRes = Number(r?.es_reserva) === 1;
-      const fRet = Number(r?.es_retiro) === 1;
       return (
-        esFilaAbandono(r, estCalc) ||
-        estCalc.includes("RETIR") ||
-        estCalc.includes("RESERV") ||
         estPer.includes("ABANDON") ||
         estPer.includes("RETIR") ||
-        estPer.includes("RESERV") ||
-        fRes ||
-        fRet
+        estPer.includes("RESERV")
       );
     };
 
@@ -243,25 +231,14 @@
       const filas = Array.isArray(filasPeriodo) ? filasPeriodo : [];
       if (!filas.length) return "SIN ESTADO";
 
-      const estadosCursos = filas.map(r => {
-        const calc = obtenerEstadoCalc(r);
-        return esFilaAbandono(r, calc) ? "ABANDONO" : calc;
-      });
-
-      const hayMatriculado = estadosCursos.some(e => e.includes("MATRICUL") && !e.includes("ABANDON"));
-      if (hayMatriculado) return "MATRICULADO";
-
-      const noVacios = estadosCursos.filter(Boolean);
-      if (noVacios.length > 0 && noVacios.every(e => e === "CONVALIDANTE")) return "CONVALIDANTE";
-      if (noVacios.length > 0 && noVacios.every(e => e === "ABANDONO")) return "ABANDONO";
-      if (noVacios.length > 0 && noVacios.every(e => e.includes("RETIR"))) return noVacios[0];
-      if (noVacios.length > 0 && noVacios.every(e => e.includes("RESERV"))) return noVacios[0];
-
       const estadoJson = filas
         .map(r => normalizarEstadoTexto(r.estado_periodo_calc))
         .find(Boolean);
+      if (estadoJson) return estadoJson;
 
-      return estadoJson || noVacios[0] || "MATRICULADO";
+      const estadosCursos = filas.map(obtenerEstadoCalc).filter(Boolean);
+      if (estadosCursos.some(e => e.includes("MATRICUL") && !e.includes("ABANDON"))) return "MATRICULADO";
+      return estadosCursos[0] || "MATRICULADO";
     };
 
     const obtenerCondicionFila = (r) => {
@@ -403,75 +380,7 @@
       };
     }
 
-    function abrirDetalleTePeriodo(periodo, infoTe) {
-      const baseSet = infoTe.baseSet;
-      const bajasSet = infoTe.bajasSet;
-      const efectivosSet = infoTe.efectivosSet;
-      const estadosBajaPorAlumno = infoTe.estadosBajaPorAlumno;
-
-      const resumenHtml = `
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pb-2">
-          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
-            <div class="text-[11px] text-slate-400">Base RE ∪ PA ∪ NE</div>
-            <div class="text-sm font-bold text-white mt-0.5">${baseSet.size.toLocaleString()}</div>
-          </div>
-          <div class="bg-rose-950/50 border border-rose-700/60 rounded-lg p-2.5">
-            <div class="text-[11px] text-rose-300">Bajas (Ab/Ret/Res)</div>
-            <div class="text-sm font-bold text-rose-200 mt-0.5">−${bajasSet.size.toLocaleString()}</div>
-          </div>
-          <div class="bg-emerald-950/50 border border-emerald-700/60 rounded-lg p-2.5">
-            <div class="text-[11px] text-emerald-300">TE (Únicos efectivos)</div>
-            <div class="text-sm font-bold text-emerald-200 mt-0.5">${efectivosSet.size.toLocaleString()}</div>
-          </div>
-          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
-            <div class="text-[11px] text-slate-400">Total reg. periodo</div>
-            <div class="text-sm font-bold text-indigo-300 mt-0.5">${infoTe.totalRegs.toLocaleString()}</div>
-          </div>
-        </div>
-      `;
-
-      const listaBajas = [...bajasSet].sort();
-      const listaEfectivos = [...efectivosSet].sort();
-
-      const desplegableBajasHtml = `
-        <details class="bg-slate-950/70 border border-rose-800/60 rounded-lg overflow-hidden">
-          <summary class="cursor-pointer px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-rose-200 hover:bg-slate-900/80">
-            <span>Alumnos únicos con estado Abandono / Retiro / Reserva (${listaBajas.length})</span>
-            <span class="text-rose-300">Desplegar ▾</span>
-          </summary>
-          <div class="p-3 border-t border-slate-800 space-y-2">
-            <div class="text-[11px] text-slate-300 break-words">
-              ${listaBajas.map(cod => {
-                const ests = [...(estadosBajaPorAlumno.get(cod) || [])].join(", ");
-                return `<span class="inline-block mr-2 mb-1 px-2 py-0.5 rounded bg-rose-950/80 border border-rose-800/60">${cod} <span class="text-rose-300">(${ests || "BAJA"})</span></span>`;
-              }).join("") || "—"}
-            </div>
-          </div>
-        </details>
-      `;
-
-      const desplegableEfectivosHtml = `
-        <details open class="bg-slate-950/70 border border-slate-800 rounded-lg overflow-hidden mt-2">
-          <summary class="cursor-pointer px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-emerald-200 hover:bg-slate-900/80">
-            <span>Base TE — Alumnos únicos efectivos (${listaEfectivos.length})</span>
-            <span class="text-emerald-300">Desplegar ▾</span>
-          </summary>
-          <div class="p-3 border-t border-slate-800 space-y-2">
-            <input id="filtroAlumnosModal" type="text" placeholder="Filtrar cod_alumno..."
-              class="w-full bg-slate-900 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5" />
-            <div class="max-h-60 overflow-y-auto text-[11px] text-slate-300 break-words flex flex-wrap gap-1.5 pt-1">
-              ${listaEfectivos.map(cod => `
-                <span data-alumno-item="${cod}" class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-100">${cod}</span>
-              `).join("") || "—"}
-            </div>
-          </div>
-        </details>
-      `;
-
-      mostrarModal(`TE · Base de alumnos · Periodo ${periodo}`, resumenHtml + desplegableBajasHtml + desplegableEfectivosHtml);
-    }
-
-    function abrirDetalleCeldaNeRePa(condicion, periodo, filasCelda, cursosPorPeriodoMap = new Map()) {
+    function abrirDetalleCeldaNeRePa(condicion, periodo, filasCelda, cursosPorPeriodoMap = new Map(), filasFueraBase = []) {
       const alumnosUnicosPeriodo = new Set(
         filasCelda.map(r => String(r.cod_alumno ?? "").trim()).filter(Boolean)
       );
@@ -492,6 +401,17 @@
               <div class="text-sm font-bold text-white mt-0.5">${d.sinCursoPrev.size.toLocaleString()}</div>
               <div class="text-[11px] text-slate-300 break-words mt-1">${[...d.sinCursoPrev].sort().join(", ") || "—"}</div>
             </div>
+          </div>
+        `;
+      }
+
+      let extraFueraBaseHtml = "";
+      if (condicion === "INTRA" && filasFueraBase.length > 0) {
+        const fueraUnicos = new Set(filasFueraBase.map(r => String(r.cod_alumno ?? "").trim()).filter(Boolean));
+        extraFueraBaseHtml = `
+          <div class="bg-amber-950/40 border border-amber-700/60 rounded-lg p-2.5 text-xs text-amber-200">
+            Auditoría: hay <span class="font-bold">${fueraUnicos.size}</span> alumno(s) con baja en <span class="font-mono">estado_periodo_calc</span> fuera de la base RE ∪ PA ∪ NE en ${periodo} (excluidos de INTRA y TE para mantener consistencia):
+            <span class="block text-[11px] text-amber-100/90 mt-1 break-words">${[...fueraUnicos].sort().join(", ")}</span>
           </div>
         `;
       }
@@ -520,7 +440,7 @@
           entry.motivos.set(mot, (entry.motivos.get(mot) || 0) + 1);
         }
 
-        const est = obtenerEstadoCalc(r);
+        const est = normalizarEstadoTexto(r.estado_periodo_calc) || obtenerEstadoCalc(r);
         if (est) {
           entry.estados.set(est, (entry.estados.get(est) || 0) + 1);
         }
@@ -561,7 +481,7 @@
                 </span>
               </div>
             </div>
-            ${estadosTxt ? `<div class="text-[11px] text-slate-300">Estados calc: ${estadosTxt}</div>` : ""}
+            ${estadosTxt ? `<div class="text-[11px] text-slate-300">estado_periodo_calc: ${estadosTxt}</div>` : ""}
             ${motivosTxt ? `<div class="text-[11px] text-slate-400">Motivos: ${motivosTxt}</div>` : ""}
             <div class="text-[11px] text-slate-300 break-words pt-1 border-t border-slate-700/60">
               <span class="text-slate-400">Alumnos (${unicosMes}):</span> ${listaCodigos || "—"}
@@ -589,7 +509,7 @@
 
       mostrarModal(
         `Detalle ${condicion} · Periodo ${periodo}`,
-        encabezadoResumen + extraEgresadosHtml + (filasHtml || `<div class="text-xs text-slate-400">Sin registros en este corte.</div>`)
+        encabezadoResumen + extraEgresadosHtml + extraFueraBaseHtml + (filasHtml || `<div class="text-xs text-slate-400">Sin registros en este corte.</div>`)
       );
     }
 
@@ -634,26 +554,40 @@
         return anio !== null && anio >= 2024 && anio <= 2026;
       });
 
+      // Base RE U PA U NE por periodo (respetando filtros)
+      const basePorPeriodo = new Map();
+      filasCond.forEach(r => {
+        const per = obtenerPeriodoFila(r);
+        const alum = String(r.cod_alumno ?? "").trim();
+        if (!per || !alum) return;
+        if (!basePorPeriodo.has(per)) basePorPeriodo.set(per, new Set());
+        basePorPeriodo.get(per).add(alum);
+      });
+
+      // INTRA estrictamente sobre alumnos pertenecientes a RE U PA U NE del periodo
       const intraPorPeriodo = new Map();
       const intraFilasPorPeriodo = new Map();
-      const estadosBajaPorPeriodoAlumno = new Map();
+      const intraFueraBasePorPeriodo = new Map();
 
       filasBaseFiltradas.forEach(r => {
         const per = obtenerPeriodoFila(r);
         const anio = extraerAnioPeriodo(per);
         if (anio === null || anio < 2024 || anio > 2026) return;
         if (!esFilaBajaIntraciclo(r)) return;
-        const alum = String(r.cod_alumno ?? "").trim();
-        if (!intraPorPeriodo.has(per)) intraPorPeriodo.set(per, new Set());
-        if (!intraFilasPorPeriodo.has(per)) intraFilasPorPeriodo.set(per, []);
-        intraPorPeriodo.get(per).add(alum);
-        intraFilasPorPeriodo.get(per).push(r);
 
-        if (!estadosBajaPorPeriodoAlumno.has(per)) estadosBajaPorPeriodoAlumno.set(per, new Map());
-        const mapAlum = estadosBajaPorPeriodoAlumno.get(per);
-        if (!mapAlum.has(alum)) mapAlum.set(alum, new Set());
-        const estLbl = obtenerEstadoCalc(r) || normalizarEstadoTexto(r?.estado_periodo_calc) || "BAJA";
-        mapAlum.get(alum).add(estLbl);
+        const alum = String(r.cod_alumno ?? "").trim();
+        if (!alum) return;
+
+        const setBasePer = basePorPeriodo.get(per);
+        if (setBasePer && setBasePer.has(alum)) {
+          if (!intraPorPeriodo.has(per)) intraPorPeriodo.set(per, new Set());
+          if (!intraFilasPorPeriodo.has(per)) intraFilasPorPeriodo.set(per, []);
+          intraPorPeriodo.get(per).add(alum);
+          intraFilasPorPeriodo.get(per).push(r);
+        } else {
+          if (!intraFueraBasePorPeriodo.has(per)) intraFueraBasePorPeriodo.set(per, []);
+          intraFueraBasePorPeriodo.get(per).push(r);
+        }
       });
 
       const tabla = document.getElementById("tablaMatrizNeRePa");
@@ -669,6 +603,7 @@
       const celdasMap = new Map();
       const totalPorCondicionAlumnos = new Map();
       const todosAlumnosEgresados = new Set();
+      const todosAlumnosIntraEnBase = new Set();
 
       condiciones.forEach(c => totalPorCondicionAlumnos.set(c, new Set()));
 
@@ -684,6 +619,10 @@
         totalPorCondicionAlumnos.get(cond).add(alum);
       });
 
+      intraPorPeriodo.forEach(setAlum => {
+        setAlum.forEach(a => todosAlumnosIntraEnBase.add(a));
+      });
+
       egresadosPorPeriodoCorrido.forEach(arr => {
         arr.forEach(r => {
           const alum = String(r.cod_alumno ?? "").trim();
@@ -694,7 +633,6 @@
       const priorIntakeArr = [];
       const desertoresNoInicArr = [];
       const teArr = [];
-      const teInfoArr = [];
       const intraArr = [];
       const egresadosArr = [];
 
@@ -703,43 +641,26 @@
       let totalIntraUnicos = 0;
 
       periodos24_26.forEach((per, idx) => {
-        const setRe = new Set((celdasMap.get(`RE__${per}`) || []).map(x => String(x.cod_alumno).trim()).filter(Boolean));
-        const setPa = new Set((celdasMap.get(`PA__${per}`) || []).map(x => String(x.cod_alumno).trim()).filter(Boolean));
-        const setNe = new Set((celdasMap.get(`NE__${per}`) || []).map(x => String(x.cod_alumno).trim()).filter(Boolean));
-
-        const baseTeSet = new Set([...setRe, ...setPa, ...setNe]);
-        const bajasPeriodoSet = intraPorPeriodo.get(per) || new Set();
-        const bajasEnBaseSet = new Set([...baseTeSet].filter(a => bajasPeriodoSet.has(a)));
-        const efectivosTeSet = new Set([...baseTeSet].filter(a => !bajasPeriodoSet.has(a)));
+        const ne = new Set((celdasMap.get(`NE__${per}`) || []).map(x => String(x.cod_alumno).trim())).size;
+        const re = new Set((celdasMap.get(`RE__${per}`) || []).map(x => String(x.cod_alumno).trim())).size;
+        const pa = new Set((celdasMap.get(`PA__${per}`) || []).map(x => String(x.cod_alumno).trim())).size;
 
         const filasEg = egresadosPorPeriodoCorrido.get(per) || [];
         const eg = new Set(filasEg.map(x => String(x.cod_alumno).trim())).size;
         totalEgresadosRegs += filasEg.length;
 
-        const intra = bajasPeriodoSet.size;
+        const intra = (intraPorPeriodo.get(per) || new Set()).size;
         totalIntraUnicos += intra;
 
         const priorIntake = idx === 0 ? 0 : prevTe;
-        const desertoresNoInic = idx === 0 ? 0 : (priorIntake - setRe.size - eg);
-        const te = efectivosTeSet.size;
-
-        const totalRegsPeriodo =
-          (celdasMap.get(`RE__${per}`) || []).length +
-          (celdasMap.get(`PA__${per}`) || []).length +
-          (celdasMap.get(`NE__${per}`) || []).length;
+        const desertoresNoInic = idx === 0 ? 0 : (priorIntake - re - eg);
+        const te = (ne + re + pa) - eg - intra;
 
         priorIntakeArr.push(priorIntake);
         desertoresNoInicArr.push(desertoresNoInic);
         egresadosArr.push(eg);
         intraArr.push(intra);
         teArr.push(te);
-        teInfoArr.push({
-          baseSet: baseTeSet,
-          bajasSet: bajasEnBaseSet,
-          efectivosSet: efectivosTeSet,
-          estadosBajaPorAlumno: estadosBajaPorPeriodoAlumno.get(per) || new Map(),
-          totalRegs: totalRegsPeriodo,
-        });
         prevTe = te;
       });
 
@@ -765,7 +686,7 @@
           EGRESADOS (+1P): <strong>${todosAlumnosEgresados.size.toLocaleString()}</strong>
         </span>
         <span class="px-2.5 py-1.5 rounded-lg bg-rose-950/80 border border-rose-800/60 text-xs text-rose-300">
-          INTRA: <strong>${totalIntraUnicos.toLocaleString()}</strong>
+          INTRA: <strong>${todosAlumnosIntraEnBase.size.toLocaleString()}</strong>
         </span>
       `;
 
@@ -792,7 +713,6 @@
         </thead>
       `;
 
-      // Fila 1: PRIOR INTAKE
       const filaPriorHtml = `
         <tr class="border-b border-slate-800/70 bg-indigo-950/20">
           <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
@@ -806,7 +726,6 @@
         </tr>
       `;
 
-      // Fila 2: EGRESADOS (+1P)
       const filaEgresadosHtml = `
         <tr class="border-b border-slate-800/70 hover:bg-slate-900/40">
           <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
@@ -839,7 +758,6 @@
         </tr>
       `;
 
-      // Fila 3: DESERTORES / NO INICIADO
       const filaDesertoresNoInicHtml = `
         <tr class="border-b border-slate-800/70 bg-rose-950/15">
           <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
@@ -853,7 +771,6 @@
         </tr>
       `;
 
-      // Filas 4, 5, 6: RE -> PA -> NE
       const badgeCondCls = {
         NE: "bg-emerald-950 text-emerald-300 border-emerald-700/60",
         RE: "bg-amber-950 text-amber-300 border-amber-700/60",
@@ -900,7 +817,6 @@
         `;
       }).join("");
 
-      // Fila 7: INTRA
       const filaIntraHtml = `
         <tr class="border-b border-slate-800/70 hover:bg-slate-900/40">
           <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
@@ -918,7 +834,7 @@
                   data-cond="INTRA"
                   data-per="${per}"
                   class="btn-celda-ne-re-pa w-full rounded-lg py-2 px-2 bg-rose-950/40 hover:bg-rose-900/60 border border-rose-700/60 transition cursor-pointer group"
-                  title="Bajas intraciclo en ${per} (clic para detalle)">
+                  title="Bajas en base (RE ∪ PA ∪ NE) en ${per} (clic para detalle)">
                   <div class="text-sm font-bold text-rose-200 group-hover:text-white">${cantIntra.toLocaleString()}</div>
                   <div class="text-[10px] text-rose-300/80">(${filasIntra.length.toLocaleString()} reg.)</div>
                 </button>
@@ -932,28 +848,18 @@
         </tr>
       `;
 
-      // Fila final TE: botones con base RE ∪ PA ∪ NE menos únicos en abandono/retiro/reserva
       const filaTeHtml = `
         <tfoot class="bg-slate-950/90 border-t border-slate-700 font-semibold text-slate-200">
           <tr>
             <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800">
               <span class="text-emerald-300 font-bold">TE</span>
-              <span class="block text-[10px] font-normal text-slate-400">base − bajas únicas</span>
+              <span class="block text-[10px] font-normal text-slate-400">(NE+RE+PA−EG−INTRA)</span>
             </td>
-            ${periodos24_26.map((per, idx) => {
+            ${periodos24_26.map((_, idx) => {
               const te = teArr[idx];
-              const info = teInfoArr[idx];
               return `
-                <td class="py-2 px-2 text-center border-r border-slate-800/50">
-                  <button type="button"
-                    data-cond="TE"
-                    data-per="${per}"
-                    data-idx="${idx}"
-                    class="btn-celda-te w-full rounded-lg py-2 px-2 bg-emerald-950/35 hover:bg-emerald-900/55 border border-emerald-700/60 transition cursor-pointer group"
-                    title="Clic para ver base de alumnos TE y bajas únicas en ${per}">
-                    <div class="text-emerald-300 group-hover:text-white font-bold text-sm">${te.toLocaleString()}</div>
-                    <div class="text-[10px] font-normal text-emerald-200/70">base ${info.baseSet.size.toLocaleString()} · −${info.bajasSet.size.toLocaleString()}</div>
-                  </button>
+                <td class="py-3 px-3 text-center border-r border-slate-800/50">
+                  <div class="text-emerald-300 font-bold text-sm">${te.toLocaleString()}</div>
                 </td>
               `;
             }).join("")}
@@ -978,16 +884,8 @@
             : cond === "INTRA"
             ? (intraFilasPorPeriodo.get(per) || [])
             : (celdasMap.get(`${cond}__${per}`) || []);
-          abrirDetalleCeldaNeRePa(cond, per, filasCelda, cursosPorPeriodoMap);
-        });
-      });
-
-      tabla.querySelectorAll(".btn-celda-te").forEach(btn => {
-        btn.addEventListener("click", () => {
-          const per = btn.getAttribute("data-per");
-          const idx = Number(btn.getAttribute("data-idx"));
-          const info = teInfoArr[idx];
-          if (info) abrirDetalleTePeriodo(per, info);
+          const filasFuera = cond === "INTRA" ? (intraFueraBasePorPeriodo.get(per) || []) : [];
+          abrirDetalleCeldaNeRePa(cond, per, filasCelda, cursosPorPeriodoMap, filasFuera);
         });
       });
     }
@@ -1018,7 +916,7 @@
         const porAlum = mapa.get(key);
 
         const sec = normalizarSeccion(r.seccion);
-        const est = obtenerEstadoCalc(r) || "—";
+        const est = normalizarEstadoTexto(r.estado_periodo_calc) || obtenerEstadoCalc(r) || "—";
         const mesCalc = obtenerMesInicioCalc(r);
         const per = obtenerPeriodoFila(r) || "—";
         const cur = String(r.cod_curso ?? "").trim().toUpperCase();
