@@ -423,6 +423,82 @@
       return { intraPorPeriodo, todosIntra };
     }
 
+    function construirMapaDesertoresPorPeriodo(filas, periodosOrdenados) {
+      const alumnosPorPeriodo = new Map();
+      const filasPorPeriodo = new Map();
+
+      filas.forEach(r => {
+        const per = obtenerPeriodoFila(r);
+        const alum = String(r.cod_alumno ?? "").trim();
+        if (!per || !alum) return;
+
+        if (!alumnosPorPeriodo.has(per)) alumnosPorPeriodo.set(per, new Set());
+        if (!filasPorPeriodo.has(per)) filasPorPeriodo.set(per, []);
+
+        alumnosPorPeriodo.get(per).add(alum);
+        filasPorPeriodo.get(per).push(r);
+      });
+
+      const desertoresPorPeriodo = new Map();
+      const codigosUnicosGlobal = new Set();
+      let totalFilasPrevias = 0;
+
+      periodosOrdenados.forEach((per, idx) => {
+        if (idx === 0 || per === "20241U") {
+          desertoresPorPeriodo.set(per, { codigos: new Set(), filas: [], noAplica: true });
+          return;
+        }
+
+        const perPrev = periodosOrdenados[idx - 1];
+        const setPrev = alumnosPorPeriodo.get(perPrev) || new Set();
+        const setActual = alumnosPorPeriodo.get(per) || new Set();
+
+        const faltantes = new Set([...setPrev].filter(a => !setActual.has(a)));
+        const filasPrevFaltantes = (filasPorPeriodo.get(perPrev) || []).filter(r =>
+          faltantes.has(String(r.cod_alumno ?? "").trim())
+        );
+
+        faltantes.forEach(a => codigosUnicosGlobal.add(a));
+        totalFilasPrevias += filasPrevFaltantes.length;
+
+        desertoresPorPeriodo.set(per, {
+          codigos: faltantes,
+          filas: filasPrevFaltantes,
+          noAplica: false,
+          perPrev,
+        });
+      });
+
+      return { desertoresPorPeriodo, codigosUnicosGlobal, totalFilasPrevias };
+    }
+
+    function abrirDetalleDesertores(periodo, infoDes) {
+      if (!infoDes || infoDes.noAplica) return;
+      const listaCodigos = [...infoDes.codigos].sort();
+      const html = `
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pb-2">
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">Corte evaluado</div>
+            <div class="text-sm font-bold text-white mt-0.5">${infoDes.perPrev} → ${periodo}</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">Desertores (alumnos únicos)</div>
+            <div class="text-sm font-bold text-orange-300 mt-0.5">${listaCodigos.length.toLocaleString()}</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">Registros en ${infoDes.perPrev}</div>
+            <div class="text-sm font-bold text-slate-200 mt-0.5">${infoDes.filas.length.toLocaleString()}</div>
+          </div>
+        </div>
+        <input id="filtroAlumnosModal" type="text" placeholder="Filtrar código de alumno..."
+          class="w-full bg-slate-900 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5 mb-2" />
+        <div class="bg-slate-800/80 border border-slate-700/80 rounded-lg p-3 text-xs text-slate-200 break-words space-y-1.5">
+          ${listaCodigos.map(c => `<span data-alumno-item="${c}" class="inline-block mr-2 mb-1 px-2 py-0.5 rounded bg-slate-900 border border-slate-700">${c}</span>`).join("") || "Sin desertores."}
+        </div>
+      `;
+      mostrarModal(`Desertores en ${periodo} (estaban en ${infoDes.perPrev} y no en ${periodo})`, html);
+    }
+
     function abrirDetalleCeldaNeRePa(condicion, periodo, filasCelda) {
       const alumnosUnicosPeriodo = new Set(
         filasCelda.map(r => String(r.cod_alumno ?? "").trim()).filter(Boolean)
@@ -636,6 +712,9 @@
       const { intraPorPeriodo, todosIntra } = construirMapaIntraPorPeriodo(filas);
       const totalIntraUnicos = new Set(todosIntra.map(x => String(x.cod_alumno ?? "").trim()).filter(Boolean));
 
+      const { desertoresPorPeriodo, codigosUnicosGlobal, totalFilasPrevias } =
+        construirMapaDesertoresPorPeriodo(filas, periodos24_26);
+
       const neTot = totalPorCondicionAlumnos.get("NE").size;
       const reTot = totalPorCondicionAlumnos.get("RE").size;
       const paTot = totalPorCondicionAlumnos.get("PA").size;
@@ -644,6 +723,9 @@
       kpiWrap.innerHTML = `
         <span class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-xs text-slate-200">
           Periodos: <strong class="text-white">${periodos24_26.length}</strong>
+        </span>
+        <span class="px-2.5 py-1.5 rounded-lg bg-orange-950/80 border border-orange-800/60 text-xs text-orange-300">
+          DESERTORES: <strong>${codigosUnicosGlobal.size.toLocaleString()}</strong>
         </span>
         <span class="px-2.5 py-1.5 rounded-lg bg-emerald-950/80 border border-emerald-800/60 text-xs text-emerald-300">
           NE: <strong>${neTot.toLocaleString()}</strong>
@@ -685,6 +767,7 @@
       }
 
       const badgeCondCls = {
+        DESERTORES: "bg-orange-950 text-orange-300 border-orange-700/60",
         NE: "bg-emerald-950 text-emerald-300 border-emerald-700/60",
         RE: "bg-amber-950 text-amber-300 border-amber-700/60",
         PA: "bg-sky-950 text-sky-300 border-sky-700/60",
@@ -699,6 +782,46 @@
             <th class="py-3 px-3.5 font-semibold text-center whitespace-nowrap bg-slate-900">Total (NE+RE+PA-INTRA)</th>
           </tr>
         </thead>
+      `;
+
+      let sumaDesUnicos = 0;
+      const celdasDesertoresHtml = periodos24_26.map(per => {
+        const info = desertoresPorPeriodo.get(per);
+        if (!info || info.noAplica) {
+          return `<td class="py-3 px-3 text-center text-slate-600 border-r border-slate-800/50">—</td>`;
+        }
+        const cant = info.codigos.size;
+        const regsPrev = info.filas.length;
+        sumaDesUnicos += cant;
+
+        if (cant === 0) {
+          return `<td class="py-3 px-3 text-center text-slate-600 border-r border-slate-800/50">0</td>`;
+        }
+
+        return `
+          <td class="py-2 px-2 text-center border-r border-slate-800/50">
+            <button type="button"
+              data-per="${per}"
+              class="btn-celda-desertor w-full rounded-lg py-2 px-2 bg-orange-950/50 hover:bg-orange-900/60 border border-orange-800/60 hover:border-orange-400/70 transition cursor-pointer group"
+              title="Estaban en ${info.perPrev} y no aparecen en ${per}">
+              <div class="text-sm font-bold text-orange-200 group-hover:text-white">${cant.toLocaleString()}</div>
+              <div class="text-[10px] text-orange-300/80">(${regsPrev.toLocaleString()} reg. prev.)</div>
+            </button>
+          </td>
+        `;
+      }).join("");
+
+      const filaDesertoresHtml = `
+        <tr class="border-b border-slate-800/70 bg-orange-950/15 hover:bg-orange-950/25">
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
+            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs ${badgeCondCls.DESERTORES}">DESERTORES</span>
+          </td>
+          ${celdasDesertoresHtml}
+          <td class="py-3 px-3.5 text-center font-bold text-orange-300 bg-slate-900/90">
+            <div>${codigosUnicosGlobal.size.toLocaleString()}</div>
+            <div class="text-[10px] font-normal text-slate-400">(${totalFilasPrevias.toLocaleString()} reg. · Σp ${sumaDesUnicos.toLocaleString()})</div>
+          </td>
+        </tr>
       `;
 
       const bodyRowsHtml = condiciones.map(cond => {
@@ -833,7 +956,14 @@
         </tr>
       `;
 
-      tabla.innerHTML = theadHtml + `<tbody>${bodyRowsHtml}${filaIntraHtml}${filaTotalHorizontalHtml}</tbody>`;
+      tabla.innerHTML = theadHtml + `<tbody>${filaDesertoresHtml}${bodyRowsHtml}${filaIntraHtml}${filaTotalHorizontalHtml}</tbody>`;
+
+      tabla.querySelectorAll(".btn-celda-desertor").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const per = btn.getAttribute("data-per");
+          abrirDetalleDesertores(per, desertoresPorPeriodo.get(per));
+        });
+      });
 
       tabla.querySelectorAll(".btn-celda-ne-re-pa").forEach(btn => {
         btn.addEventListener("click", () => {
