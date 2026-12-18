@@ -524,6 +524,84 @@
       );
     }
 
+    function abrirDetalleDobleCarrera(casosDobleCarrera, filas) {
+      const condsPorAPC = new Map();
+      filas.forEach(r => {
+        const alum = String(r.cod_alumno ?? "").trim();
+        const per = obtenerPeriodoFila(r);
+        const car = obtenerCarreraFila(r);
+        const cond = obtenerCondicionFila(r);
+        if (!alum || !per || !car || !cond) return;
+        const k = `${alum}__${per}__${car}`;
+        if (!condsPorAPC.has(k)) condsPorAPC.set(k, new Set());
+        condsPorAPC.get(k).add(cond);
+      });
+
+      const porAlumno = new Map();
+      casosDobleCarrera.forEach(({ alum, per, carreras }) => {
+        if (!porAlumno.has(alum)) porAlumno.set(alum, []);
+        porAlumno.get(alum).push({ per, carreras: [...carreras].sort() });
+      });
+
+      const alumnosOrdenados = [...porAlumno.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+
+      const resumenHtml = `
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pb-2">
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">Alumnos únicos con 2+ carreras</div>
+            <div class="text-sm font-bold text-purple-300 mt-0.5">${alumnosOrdenados.length.toLocaleString()}</div>
+          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
+            <div class="text-[11px] text-slate-400">Total casos (alumno · periodo)</div>
+            <div class="text-sm font-bold text-white mt-0.5">${casosDobleCarrera.length.toLocaleString()}</div>
+          </div>
+        </div>
+        <input id="filtroAlumnosModal" type="text" placeholder="Filtrar por código de alumno, periodo o carrera..."
+          class="w-full bg-slate-900 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5 mb-2" />
+      `;
+
+      const listaHtml = alumnosOrdenados.length
+        ? alumnosOrdenados.map(([alum, periodosArr]) => {
+            periodosArr.sort((a, b) => cmpPeriodo(a.per, b.per));
+            const periodosTexto = periodosArr.map(p => p.per).join(" ");
+            const carrerasTexto = [...new Set(periodosArr.flatMap(p => p.carreras))].join(" ");
+
+            const bloquesPer = periodosArr.map(({ per, carreras }) => {
+              const itemsCar = carreras.map(car => {
+                const conds = [...(condsPorAPC.get(`${alum}__${per}__${car}`) || [])].join("/");
+                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-200">
+                  <span>${car}</span>
+                  ${conds ? `<span class="text-purple-300 font-semibold">(${conds})</span>` : ""}
+                </span>`;
+              }).join(" ");
+
+              return `
+                <div class="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-700/50">
+                  <span class="px-2 py-0.5 rounded bg-purple-950/90 border border-purple-700/60 text-purple-200 font-semibold text-[11px]">${per}</span>
+                  <div class="flex flex-wrap gap-1.5">${itemsCar}</div>
+                </div>
+              `;
+            }).join("");
+
+            return `
+              <div data-alumno-item="${alum} ${periodosTexto} ${carrerasTexto}"
+                class="bg-slate-800/80 border border-slate-700/80 rounded-lg p-3 space-y-1.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="font-bold text-white text-sm">${alum}</span>
+                  <span class="text-[11px] text-slate-400">${periodosArr.length} periodo(s) con 2+ carreras</span>
+                </div>
+                ${bloquesPer}
+              </div>
+            `;
+          }).join("")
+        : `<div class="text-xs text-slate-400">No se detectaron alumnos cursando 2 o más carreras en el mismo periodo para este filtro.</div>`;
+
+      mostrarModal(
+        "Detalle: Alumnos con 2+ carreras en el mismo periodo",
+        resumenHtml + listaHtml
+      );
+    }
+
     function renderMatrizNeRePa() {
       poblarFiltrosMatriz();
       const filas = getFilasMatrizFiltradas();
@@ -579,10 +657,19 @@
         <span class="px-2.5 py-1.5 rounded-lg bg-rose-950/80 border border-rose-800/60 text-xs text-rose-300">
           INTRA: <strong>${totalIntraUnicos.size.toLocaleString()}</strong>
         </span>
-        <span class="px-2.5 py-1.5 rounded-lg bg-purple-950/80 border border-purple-800/60 text-xs text-purple-300" title="Alumnos-periodo con más de una carrera">
+        <button id="btnDetalleDobleCarrera" type="button"
+          class="px-2.5 py-1.5 rounded-lg bg-purple-950/80 hover:bg-purple-900/90 border border-purple-800/60 hover:border-purple-400/70 text-xs text-purple-300 transition cursor-pointer"
+          title="Clic para ver qué alumnos y en qué periodos llevan 2+ carreras">
           2+ carr.: <strong>${casosDobleCarrera.length.toLocaleString()}</strong>
-        </span>
+        </button>
       `;
+
+      const btnDoble = document.getElementById("btnDetalleDobleCarrera");
+      if (btnDoble) {
+        btnDoble.addEventListener("click", () => {
+          abrirDetalleDobleCarrera(casosDobleCarrera, filas);
+        });
+      }
 
       if (!periodos24_26.length) {
         tabla.innerHTML = `
