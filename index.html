@@ -569,7 +569,6 @@
       });
 
       const periodosOrdenados = [...porPeriodo.keys()].sort(cmpPeriodo);
-      const nivelesCursadosPorGrupo = new Map();
       const etiquetaPasoPorPeriodo = new Map();
       const cursosAlumnoPorGrupoNivel = new Map();
 
@@ -577,7 +576,7 @@
         if (Number(r.es_valido_calculo) !== 1) return;
         const gKey = String(r.grupo_inicio_actual || "").trim();
         const nKey = Number(r.nivel_grupo || 0);
-        const cKey = String(r.cod_curso || "").trim();
+        const cKey = String(r.cod_curso || "").trim().toUpperCase();
         if (!gKey || !nKey || !cKey) return;
         const mapKey = `${gKey}__${nKey}`;
         if (!cursosAlumnoPorGrupoNivel.has(mapKey)) cursosAlumnoPorGrupoNivel.set(mapKey, new Set());
@@ -596,11 +595,6 @@
         const condCalc = fuente.map(obtenerCondicionFila).find(Boolean) || "—";
         const motivoCalc = fuente.map(x => String(x.motivo_ne_re_pa ?? "").trim()).find(Boolean) || "";
 
-        if (gAct) {
-          if (!nivelesCursadosPorGrupo.has(gAct)) nivelesCursadosPorGrupo.set(gAct, new Set());
-          if (nivAct) nivelesCursadosPorGrupo.get(gAct).add(Number(nivAct));
-        }
-
         etiquetaPasoPorPeriodo.set(per, {
           tipo: condCalc,
           grupo: gAct,
@@ -611,7 +605,6 @@
         });
       });
 
-      const periodosCursadosSet = new Set(periodosActivos);
       const gruposUnicos = [...new Set([grupoOrigen, ...gruposVivos].filter(Boolean))];
       const panelGrupos = document.getElementById("panelGrupos");
       panelGrupos.innerHTML = "";
@@ -627,7 +620,6 @@
           : `Cohorte Acoplada · Salto #${gIdx}: ${fmt.codigo} ${fmt.mes} (N1 → N4)`;
 
         const nivelesMeta = gruposData.filter(g => String(g.grupo_id) === String(gid));
-        const cursadosSet = nivelesCursadosPorGrupo.get(gid) || new Set();
 
         const nivelesAMostrar = esAux
           ? [...new Set(nivelesMeta.map(x => Number(x.nivel_grupo)).filter(n => n > 0))].sort((a, b) => a - b)
@@ -637,9 +629,6 @@
           const mRows = nivelesMeta.filter(x => Number(x.nivel_grupo) === niv);
           const m = mRows[0] || null;
           const periodoNivel = m ? m.cod_periodo_calc : null;
-          const cursado =
-            cursadosSet.has(niv) ||
-            Boolean(periodoNivel && periodosCursadosSet.has(String(periodoNivel).trim()));
           const alumnosNiv = m ? Number(m.alumnos_nivel ?? m.mismos_alumnos_cohorte ?? 0) : null;
           const pctRaw = m?.pct_alumnos_ciclo ?? m?.pct_cohorte_en_nivel;
           const pctNiv = pctRaw != null ? `${Math.round(Number(pctRaw) * 100)}%` : "";
@@ -647,7 +636,7 @@
           const cursosNivelMap = new Map();
           mRows.forEach(item => {
             if (!item.cod_curso) return;
-            const cCod = String(item.cod_curso).trim();
+            const cCod = String(item.cod_curso).trim().toUpperCase();
             if (!cursosNivelMap.has(cCod)) {
               cursosNivelMap.set(cCod, {
                 cod_curso: cCod,
@@ -658,6 +647,9 @@
           });
           const cursosNivelArr = [...cursosNivelMap.values()];
           const setAlumCursos = cursosAlumnoPorGrupoNivel.get(`${gid}__${niv}`) || new Set();
+          const tieneCursoEnNivel =
+            setAlumCursos.size > 0 ||
+            cursosNivelArr.some(c => setAlumCursos.has(c.cod_curso));
 
           const cursosNivelHtml = cursosNivelArr.length
             ? `
@@ -678,13 +670,13 @@
             `
             : `<div class="text-[11px] text-slate-500 mt-2">Sin cursos registrados</div>`;
 
-          const borderCls = cursado
+          const borderCls = tieneCursoEnNivel
             ? "border-emerald-500/70 bg-emerald-950/30"
             : m
             ? "border-sky-800/60 bg-slate-950/60"
             : "border-slate-800 bg-slate-950/40 opacity-75";
 
-          const badgeHtml = cursado
+          const badgeHtml = tieneCursoEnNivel
             ? `<span class="inline-block mt-1.5 text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-900/80 text-emerald-300 border border-emerald-600/50">Cursó</span>`
             : m && !isOrig && !esAux && niv === 1
             ? `<span class="inline-block mt-1.5 text-[11px] font-semibold px-2 py-0.5 rounded bg-purple-900/70 text-purple-200 border border-purple-500/40">Entró aquí</span>`
@@ -717,7 +709,8 @@
             const items = gruposData.filter(x => String(x.grupo_id) === targetGid && Number(x.nivel_grupo) === targetNiv);
             const setAlum = cursosAlumnoPorGrupoNivel.get(`${targetGid}__${targetNiv}`) || new Set();
             const htmlItems = items.map(item => {
-              const loCurso = setAlum.has(String(item.cod_curso).trim());
+              const cNorm = String(item.cod_curso).trim().toUpperCase();
+              const loCurso = setAlum.has(cNorm);
               return `
                 <div class="flex items-center justify-between bg-slate-800/80 border ${loCurso ? "border-emerald-600/60" : "border-slate-700/70"} rounded-lg px-3 py-2">
                   <div>
@@ -748,12 +741,12 @@
         const cursosMap = new Map();
         validRows.forEach(r => {
           if (!r.cod_curso) return;
-          const key = String(r.cod_curso).trim();
+          const key = String(r.cod_curso).trim().toUpperCase();
           const mesCurso = obtenerMesInicioCalc(r);
           const estadoCurso = obtenerEstadoCalc(r);
           if (!cursosMap.has(key)) {
             cursosMap.set(key, {
-              cod_curso: key,
+              cod_curso: String(r.cod_curso).trim(),
               ciclo: r.ciclo_curso ?? "—",
               alumnos: r.alumnos_en_curso ?? "—",
               promedio: r.promedio_curso ?? "—",
