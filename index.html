@@ -81,7 +81,7 @@
               Egresados desplazados +1 periodo (ej. <span class="text-slate-200 font-medium">20252U → 20253U</span>).
               <span class="text-slate-200 font-medium">PRIOR INTAKE</span> = arrastre anterior ·
               <span class="text-slate-200 font-medium">DESERTORES / NO INICIADO</span> = PRIOR INTAKE − RE − EGRESADOS ·
-              <span class="text-slate-200 font-medium">TE</span> = (NE + RE + PA) − EGRESADOS − INTRA.
+              <span class="text-slate-200 font-medium">TE</span> = (NE + RE + PA) − INTRA.
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-3">
@@ -639,7 +639,7 @@
 
         const priorIntake = idx === 0 ? 0 : prevTe;
         const desertoresNoInic = idx === 0 ? 0 : (priorIntake - re - eg);
-        const te = (ne + re + pa) - eg - intra;
+        const te = (ne + re + pa) - intra;
 
         priorIntakeArr.push(priorIntake);
         desertoresNoInicArr.push(desertoresNoInic);
@@ -838,13 +838,13 @@
         </tr>
       `;
 
-      // Fila final TE: (NE + RE + PA) - EGRESADOS - INTRA
+      // Fila final TE: (NE + RE + PA) - INTRA
       const filaTeHtml = `
         <tfoot class="bg-slate-950/90 border-t border-slate-700 font-semibold text-slate-200">
           <tr>
             <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800">
               <span class="text-emerald-300 font-bold">TE</span>
-              <span class="block text-[10px] font-normal text-slate-400">(NE+RE+PA−EG−INTRA)</span>
+              <span class="block text-[10px] font-normal text-slate-400">(NE+RE+PA−INTRA)</span>
             </td>
             ${periodos24_26.map((_, idx) => {
               const te = teArr[idx];
