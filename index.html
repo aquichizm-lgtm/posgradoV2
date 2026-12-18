@@ -81,7 +81,8 @@
             <p class="text-xs text-slate-400 mt-0.5">
               Egresados desplazados +1 periodo (ej. <span class="text-slate-200 font-medium">20252U → 20253U</span>).
               <span class="text-slate-200 font-medium">PRIOR INTAKE</span> = TE del periodo anterior (n−1; en 20241U usa TE 20233U sin mostrarlo) ·
-              <span class="text-slate-200 font-medium">DESERTORES / NO INICIADO</span> = PRIOR INTAKE − RE − EGRESADOS ·
+              <span class="text-slate-200 font-medium">NO INICIADO</span> = RE(p) fuera de PRIOR ·
+              <span class="text-slate-200 font-medium">DESERTORES</span> = PRIOR − EGRESADOS − RE − NO INICIADO ·
               <span class="text-slate-200 font-medium">INTRA</span> = bajas en base (RE ∪ PA ∪ NE) ·
               <span class="text-slate-200 font-medium">TE</span> = (NE + RE + PA) − INTRA.
             </p>
@@ -130,6 +131,7 @@
       celdasMap: new Map(),
       intraPorPeriodo: new Map(),
       desertoresMetaPorPeriodo: new Map(),
+      noIniciadoMetaPorPeriodo: new Map(),
     };
 
     const limpiarTexto = (v) => String(v ?? "").trim();
@@ -589,6 +591,44 @@
         `;
       }
 
+      let extraNoIniciadoHtml = "";
+      if (condicion === "NO_INICIADO") {
+        const meta = ctxMatrizTe.noIniciadoMetaPorPeriodo.get(periodo) || {
+          perPrev: "—",
+          priorTotal: 0,
+          reTotal: 0,
+          reEnPrior: 0,
+          noIniciadoTotal: alumnosUnicosPeriodo.size,
+          codigos: [],
+        };
+
+        extraNoIniciadoHtml = `
+          <div class="bg-rose-950/40 border border-rose-700/60 rounded-lg px-3 py-2 text-xs text-rose-100 mb-2">
+            Alumnos clasificados como <span class="font-bold">RE</span> en <span class="font-bold">${escaparHtml(periodo)}</span>
+            que <span class="font-bold">no</span> figuraban en <span class="font-bold">PRIOR INTAKE (TE ${escaparHtml(meta.perPrev)})</span>
+            (diferencia RE actual vs. prior).
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pb-2">
+            <div class="bg-amber-950/50 border border-amber-700/60 rounded-lg p-2.5">
+              <div class="text-[11px] text-amber-300">RE total en ${escaparHtml(periodo)}</div>
+              <div class="text-sm font-bold text-white mt-0.5">${meta.reTotal.toLocaleString()}</div>
+            </div>
+            <div class="bg-indigo-950/50 border border-indigo-700/60 rounded-lg p-2.5">
+              <div class="text-[11px] text-indigo-300">RE en PRIOR (${escaparHtml(meta.perPrev)})</div>
+              <div class="text-sm font-bold text-white mt-0.5">${meta.reEnPrior.toLocaleString()}</div>
+            </div>
+            <div class="bg-rose-950/50 border border-rose-700/60 rounded-lg p-2.5">
+              <div class="text-[11px] text-rose-300">NO INICIADO (fuera de PRIOR)</div>
+              <div class="text-sm font-bold text-white mt-0.5">${meta.noIniciadoTotal.toLocaleString()}</div>
+            </div>
+          </div>
+          <div class="pb-2">
+            <input id="filtroAlumnosModal" type="text" placeholder="Buscar código de alumno o mes_inicio_calc..."
+              class="w-full bg-slate-950 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5" />
+          </div>
+        `;
+      }
+
       let extraDesertoresHtml = "";
       if (condicion === "DESERTORES") {
         const meta = ctxMatrizTe.desertoresMetaPorPeriodo.get(periodo) || {
@@ -596,6 +636,7 @@
           priorTotal: 0,
           reTotal: 0,
           egTotal: 0,
+          noIniciadoTotal: 0,
           reEnPrior: 0,
           egEnPrior: 0,
           interseccionReEg: 0,
@@ -613,9 +654,9 @@
 
         extraDesertoresHtml = `
           <div class="bg-rose-950/40 border border-rose-700/60 rounded-lg px-3 py-2 text-xs text-rose-100 mb-2">
-            Diferencia de conjuntos: <span class="font-bold">PRIOR INTAKE (TE ${escaparHtml(meta.perPrev)})</span> menos
-            <span class="font-bold">RE (${escaparHtml(periodo)})</span> y <span class="font-bold">EGRESADOS (+1P ${escaparHtml(periodo)})</span>.
-            Resta escalar de referencia: <span class="font-bold">${meta.escalar.toLocaleString()}</span>.
+            Remanente de <span class="font-bold">PRIOR INTAKE (TE ${escaparHtml(meta.perPrev)})</span> que no es
+            <span class="font-bold">EGRESADOS (+1P ${escaparHtml(periodo)})</span>, ni <span class="font-bold">RE (${escaparHtml(periodo)})</span>,
+            ni <span class="font-bold">NO INICIADO</span>. Resta escalar de referencia: <span class="font-bold">${meta.escalar.toLocaleString()}</span>.
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pb-2">
             <div class="bg-indigo-950/50 border border-indigo-700/60 rounded-lg p-2.5">
@@ -630,21 +671,21 @@
               <div class="text-[11px] text-violet-300">EGRESADOS quitados (en PRIOR)</div>
               <div class="text-sm font-bold text-white mt-0.5">${meta.egEnPrior.toLocaleString()} <span class="text-[10px] font-normal text-violet-200/80">/ ${meta.egTotal.toLocaleString()}</span></div>
             </div>
-            <div class="bg-slate-950/80 border border-slate-700/70 rounded-lg p-2.5">
-              <div class="text-[11px] text-slate-300">Cruce RE ∩ EGRESADOS</div>
-              <div class="text-sm font-bold text-rose-300 mt-0.5">${meta.interseccionReEg.toLocaleString()}</div>
+            <div class="bg-rose-950/50 border border-rose-700/60 rounded-lg p-2.5">
+              <div class="text-[11px] text-rose-300">NO INICIADO (${escaparHtml(periodo)})</div>
+              <div class="text-sm font-bold text-white mt-0.5">${meta.noIniciadoTotal.toLocaleString()}</div>
             </div>
           </div>
 
           <details class="bg-slate-950/80 border border-slate-700/80 rounded-lg overflow-hidden mb-2">
             <summary class="cursor-pointer px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-amber-200 hover:bg-slate-900/90">
-              <span>Códigos que generan la diferencia vs. resta escalar (${totalDiferenciaCodigos} · RE fuera: ${meta.reFueraPriorCodigos.length} · EG fuera: ${meta.egFueraPriorCodigos.length})</span>
+              <span>Códigos fuera de PRIOR (${totalDiferenciaCodigos} · RE fuera: ${meta.reFueraPriorCodigos.length} · EG fuera: ${meta.egFueraPriorCodigos.length})</span>
               <span class="text-sky-400">Ver códigos ▾</span>
             </summary>
             <div class="p-3 border-t border-slate-800 space-y-2.5 text-xs">
               <div class="bg-amber-950/30 border border-amber-700/50 rounded-lg p-2.5">
                 <div class="font-semibold text-amber-300 mb-1">
-                  RE en ${escaparHtml(periodo)} NO presentes en PRIOR (${meta.reFueraPriorCodigos.length})
+                  RE en ${escaparHtml(periodo)} NO presentes en PRIOR / NO INICIADO (${meta.reFueraPriorCodigos.length})
                 </div>
                 <div class="text-[11px] text-slate-200 break-words select-all">
                   ${escaparHtml(meta.reFueraPriorCodigos.join(", ") || "—")}
@@ -799,13 +840,21 @@
 
       const tituloModal = condicion === "PRIOR_INTAKE" && periodoOrigenTe
         ? `Detalle PRIOR INTAKE · ${periodo} (TE ${periodoOrigenTe})`
+        : condicion === "NO_INICIADO"
+        ? `Detalle NO INICIADO · Periodo ${periodo}`
         : condicion === "DESERTORES"
-        ? `Detalle DESERTORES / NO INICIADO · Periodo ${periodo}`
+        ? `Detalle DESERTORES · Periodo ${periodo}`
         : `Detalle ${condicion} · Periodo ${periodo}`;
 
       mostrarModal(
         tituloModal,
-        encabezadoResumen + extraEgresadosHtml + extraTeHtml + extraDesertoresHtml + extraFueraBaseHtml + (filasHtml || `<div class="text-xs text-slate-400">Sin registros en este corte.</div>`)
+        encabezadoResumen +
+          extraEgresadosHtml +
+          extraTeHtml +
+          extraNoIniciadoHtml +
+          extraDesertoresHtml +
+          extraFueraBaseHtml +
+          (filasHtml || `<div class="text-xs text-slate-400">Sin registros en este corte.</div>`)
       );
     }
 
@@ -937,10 +986,8 @@
       });
 
       const todosAlumnosEgresados = new Set();
-      let totalEgresadosRegs = 0;
       periodos24_26.forEach(per => {
         const arr = egresadosPorPeriodoCorrido.get(per) || [];
-        totalEgresadosRegs += arr.length;
         arr.forEach(r => {
           const alum = limpiarTexto(r.cod_alumno);
           if (alum) todosAlumnosEgresados.add(alum);
@@ -952,20 +999,22 @@
         (intraPorPeriodo.get(per) || new Set()).forEach(a => todosAlumnosIntraEnBase.add(a));
       });
 
-      const priorIntakeArr = [];
-      const desertoresNoInicArr = [];
       const teArr = [];
       const intraArr = [];
       const egresadosArr = [];
+      const noIniciadoArr = [];
+
+      const noIniciadoSetPorPeriodo = new Map();
+      const noIniciadoFilasPorPeriodo = new Map();
+      const noIniciadoMetaPorPeriodo = new Map();
 
       const desertoresSetPorPeriodo = new Map();
       const desertoresFilasPorPeriodo = new Map();
       const desertoresMetaPorPeriodo = new Map();
 
-      let totalIntraUnicos = 0;
-
       periodos24_26.forEach((per, idx) => {
-        const reSet = new Set((celdasMap.get(`RE__${per}`) || []).map(x => limpiarTexto(x.cod_alumno)).filter(Boolean));
+        const filasRe = celdasMap.get(`RE__${per}`) || [];
+        const reSet = new Set(filasRe.map(x => limpiarTexto(x.cod_alumno)).filter(Boolean));
         const re = reSet.size;
 
         const filasEg = egresadosPorPeriodoCorrido.get(per) || [];
@@ -973,46 +1022,63 @@
         const eg = egSet.size;
 
         const intra = (intraPorPeriodo.get(per) || new Set()).size;
-        totalIntraUnicos += intra;
 
         const perPrev = idx === 0 ? correrPeriodoAnterior(per) : periodos24_26[idx - 1];
         const priorSet = perPrev ? (teAlumnosPorPeriodo.get(perPrev) || new Set()) : new Set();
         const priorIntake = priorSet.size;
-        const desertoresNoInic = priorIntake - re - eg;
-        const te = (teAlumnosPorPeriodo.get(per) || new Set()).size;
 
-        const restantes = new Set([...priorSet].filter(cod => !reSet.has(cod) && !egSet.has(cod)));
+        // NO INICIADO: alumnos RE del periodo actual que no están en PRIOR INTAKE
+        const noIniciadoSet = new Set([...reSet].filter(cod => !priorSet.has(cod)));
+        const filasNoIniciado = filasRe.filter(r => noIniciadoSet.has(limpiarTexto(r.cod_alumno)));
+        noIniciadoSetPorPeriodo.set(per, noIniciadoSet);
+        noIniciadoFilasPorPeriodo.set(per, filasNoIniciado);
+        noIniciadoArr.push(noIniciadoSet.size);
+
+        const reEnPriorArr = [...reSet].filter(cod => priorSet.has(cod)).sort();
+        noIniciadoMetaPorPeriodo.set(per, {
+          perPrev: perPrev || "—",
+          priorTotal: priorIntake,
+          reTotal: re,
+          reEnPrior: reEnPriorArr.length,
+          noIniciadoTotal: noIniciadoSet.size,
+          codigos: [...noIniciadoSet].sort(),
+        });
+
+        // DESERTORES: remanente de PRIOR INTAKE que no es EGRESADOS, ni RE, ni NO INICIADO
+        const restantes = new Set(
+          [...priorSet].filter(cod => !egSet.has(cod) && !reSet.has(cod) && !noIniciadoSet.has(cod))
+        );
         desertoresSetPorPeriodo.set(per, restantes);
 
         const filasPrev = perPrev ? (teFilasPorPeriodo.get(perPrev) || []) : [];
         const filasRestantes = filasPrev.filter(r => restantes.has(limpiarTexto(r.cod_alumno)));
         desertoresFilasPorPeriodo.set(per, filasRestantes);
 
-        const reEnPriorArr = [...reSet].filter(cod => priorSet.has(cod)).sort();
-        const reFueraPriorArr = [...reSet].filter(cod => !priorSet.has(cod)).sort();
+        const escalar = priorIntake - re - eg;
         const egEnPriorArr = [...egSet].filter(cod => priorSet.has(cod)).sort();
+        const reFueraPriorArr = [...noIniciadoSet].sort();
         const egFueraPriorArr = [...egSet].filter(cod => !priorSet.has(cod)).sort();
         const interseccionReEgArr = [...reSet].filter(cod => egSet.has(cod)).sort();
 
         desertoresMetaPorPeriodo.set(per, {
           perPrev: perPrev || "—",
-          priorTotal: priorSet.size,
+          priorTotal: priorIntake,
           reTotal: re,
           egTotal: eg,
+          noIniciadoTotal: noIniciadoSet.size,
           reEnPrior: reEnPriorArr.length,
           egEnPrior: egEnPriorArr.length,
           interseccionReEg: interseccionReEgArr.length,
           reFueraPriorCodigos: reFueraPriorArr,
           egFueraPriorCodigos: egFueraPriorArr,
-          reEnPriorCodigos: reEnPriorArr,
+          reEnPriorCodigos: reFueraPriorArr,
           egEnPriorCodigos: egEnPriorArr,
           interseccionReEgCodigos: interseccionReEgArr,
           restantesTotal: restantes.size,
-          escalar: desertoresNoInic,
+          escalar,
         });
 
-        priorIntakeArr.push(priorIntake);
-        desertoresNoInicArr.push(desertoresNoInic);
+        const te = (teAlumnosPorPeriodo.get(per) || new Set()).size;
         egresadosArr.push(eg);
         intraArr.push(intra);
         teArr.push(te);
@@ -1022,13 +1088,8 @@
         celdasMap,
         intraPorPeriodo,
         desertoresMetaPorPeriodo,
+        noIniciadoMetaPorPeriodo,
       };
-
-      const sumaPrior = priorIntakeArr.reduce((a, b) => a + b, 0);
-      const sumaDesertoresNoInic = desertoresNoInicArr.reduce((a, b) => a + b, 0);
-      const sumaTe = teArr.reduce((a, b) => a + b, 0);
-      const totalIntraRegs = periodos24_26.reduce((acc, p) => acc + (intraFilasPorPeriodo.get(p)?.length || 0), 0);
-      const totalTeRegs = periodos24_26.reduce((acc, p) => acc + (teFilasPorPeriodo.get(p)?.length || 0), 0);
 
       kpiWrap.innerHTML = `
         <span class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-xs text-slate-200">
@@ -1067,9 +1128,8 @@
       const theadHtml = `
         <thead class="bg-slate-950/90 text-slate-300 border-b border-slate-800">
           <tr>
-            <th class="py-3 px-3.5 font-semibold sticky left-0 bg-slate-950 z-10 border-r border-slate-800 min-w-[185px]">Condición</th>
-            ${periodos24_26.map(p => `<th class="py-3 px-3 font-semibold text-center whitespace-nowrap border-r border-slate-800/60 min-w-[112px]">${escaparHtml(p)}</th>`).join("")}
-            <th class="py-3 px-3.5 font-semibold text-center whitespace-nowrap bg-slate-900">Total / TE</th>
+            <th class="py-3 px-3.5 font-semibold sticky left-0 bg-slate-950 z-10 border-r border-slate-800 min-w-[195px]">Condición</th>
+            ${periodos24_26.map(p => `<th class="py-3 px-3 font-semibold text-center whitespace-nowrap border-r border-slate-800/60 min-w-[116px]">${escaparHtml(p)}</th>`).join("")}
           </tr>
         </thead>
       `;
@@ -1104,7 +1164,6 @@
               </td>
             `;
           }).join("")}
-          <td class="py-3 px-3.5 text-center font-bold text-indigo-200 bg-slate-900/90">${sumaPrior.toLocaleString()}</td>
         </tr>
       `;
 
@@ -1136,34 +1195,30 @@
               </td>
             `;
           }).join("")}
-          <td class="py-3 px-3.5 text-center font-bold text-violet-200 bg-slate-900/90">
-            <div>${todosAlumnosEgresados.size.toLocaleString()}</div>
-            <div class="text-[10px] font-normal text-slate-400">(${totalEgresadosRegs.toLocaleString()} reg.)</div>
-          </td>
         </tr>
       `;
 
-      const filaDesertoresNoInicHtml = `
+      const filaNoIniciadoHtml = `
         <tr class="border-b border-slate-800/70 bg-rose-950/15">
           <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
-            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs bg-rose-950 text-rose-300 border-rose-700/60">DESERTORES / NO INICIADO</span>
+            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs bg-rose-950 text-rose-300 border-rose-700/60">NO INICIADO</span>
+            <span class="block text-[10px] font-normal text-rose-300/75 mt-0.5">RE(p) fuera de PRIOR</span>
           </td>
           ${periodos24_26.map((per, idx) => {
             const perPrev = idx === 0 ? correrPeriodoAnterior(per) : periodos24_26[idx - 1];
             if (!perPrev) {
               return `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>`;
             }
-            const setDes = desertoresSetPorPeriodo.get(per) || new Set();
-            const cant = setDes.size;
-            const escalar = desertoresNoInicArr[idx];
+            const cant = noIniciadoArr[idx];
+            const filasNi = noIniciadoFilasPorPeriodo.get(per) || [];
             return `
               <td class="py-2 px-2 text-center border-r border-slate-800/50">
                 ${renderTarjetaMatrizHtml({
-                  cond: "DESERTORES",
+                  cond: "NO_INICIADO",
                   per,
                   titulo: cant.toLocaleString(),
-                  subtitulo: `calc ${escalar.toLocaleString()}`,
-                  titleAttr: `PRIOR INTAKE (${perPrev}) menos RE y EGRESADOS de ${per} · Resta escalar: ${escalar}`,
+                  subtitulo: `(${filasNi.length.toLocaleString()} reg.)`,
+                  titleAttr: `RE de ${per} que no están en PRIOR INTAKE (${perPrev})`,
                   btnCls: "bg-rose-950/45 hover:bg-rose-900/65 border-rose-700/60 hover:border-rose-400/70",
                   mainCls: "text-rose-200 group-hover:text-white",
                   subCls: "text-rose-300/80",
@@ -1172,7 +1227,39 @@
               </td>
             `;
           }).join("")}
-          <td class="py-3 px-3.5 text-center font-bold text-rose-200 bg-slate-900/90">${sumaDesertoresNoInic.toLocaleString()}</td>
+        </tr>
+      `;
+
+      const filaDesertoresHtml = `
+        <tr class="border-b border-slate-800/70 bg-rose-950/15">
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
+            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs bg-rose-950 text-rose-300 border-rose-700/60">DESERTORES</span>
+            <span class="block text-[10px] font-normal text-rose-300/75 mt-0.5">PRIOR − EG − RE − NO INIC.</span>
+          </td>
+          ${periodos24_26.map((per, idx) => {
+            const perPrev = idx === 0 ? correrPeriodoAnterior(per) : periodos24_26[idx - 1];
+            if (!perPrev) {
+              return `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>`;
+            }
+            const setDes = desertoresSetPorPeriodo.get(per) || new Set();
+            const cant = setDes.size;
+            const filasDes = desertoresFilasPorPeriodo.get(per) || [];
+            return `
+              <td class="py-2 px-2 text-center border-r border-slate-800/50">
+                ${renderTarjetaMatrizHtml({
+                  cond: "DESERTORES",
+                  per,
+                  titulo: cant.toLocaleString(),
+                  subtitulo: `(${filasDes.length.toLocaleString()} reg.)`,
+                  titleAttr: `Remanente de PRIOR INTAKE (${perPrev}) sin EGRESADOS, RE ni NO INICIADO`,
+                  btnCls: "bg-rose-950/45 hover:bg-rose-900/65 border-rose-700/60 hover:border-rose-400/70",
+                  mainCls: "text-rose-200 group-hover:text-white",
+                  subCls: "text-rose-300/80",
+                  dlCls: "bg-rose-950/90 text-rose-200 border-rose-600/70 hover:bg-rose-700 hover:text-white",
+                })}
+              </td>
+            `;
+          }).join("")}
         </tr>
       `;
 
@@ -1183,7 +1270,6 @@
       };
 
       const filasNeRePaHtml = condiciones.map(cond => {
-        const totCondSet = totalPorCondicionAlumnos.get(cond);
         const celdasHtml = periodos24_26.map(per => {
           const filasCelda = celdasMap.get(`${cond}__${per}`) || [];
           const unicosSet = new Set(filasCelda.map(x => limpiarTexto(x.cod_alumno)).filter(Boolean));
@@ -1217,10 +1303,6 @@
               <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs ${badgeCondCls[cond]}">${cond}</span>
             </td>
             ${celdasHtml}
-            <td class="py-3 px-3.5 text-center font-bold text-white bg-slate-900/90">
-              <div>${totCondSet.size.toLocaleString()}</div>
-              <div class="text-[10px] font-normal text-slate-400">(${filasCondVisible.filter(x => obtenerCondicionFila(x) === cond).length.toLocaleString()} reg.)</div>
-            </td>
           </tr>
         `;
       }).join("");
@@ -1252,10 +1334,6 @@
               </td>
             `;
           }).join("")}
-          <td class="py-3 px-3.5 text-center font-bold text-rose-200 bg-slate-900/90">
-            <div>${totalIntraUnicos.toLocaleString()}</div>
-            <div class="text-[10px] font-normal text-slate-400">(${totalIntraRegs.toLocaleString()} reg.)</div>
-          </td>
         </tr>
       `;
 
@@ -1285,17 +1363,13 @@
                 </td>
               `;
             }).join("")}
-            <td class="py-3 px-3.5 text-center bg-slate-900 text-emerald-300 font-bold">
-              <div>${sumaTe.toLocaleString()}</div>
-              <div class="text-[10px] font-normal text-slate-400">(${totalTeRegs.toLocaleString()} reg.)</div>
-            </td>
           </tr>
         </tfoot>
       `;
 
       tabla.innerHTML =
         theadHtml +
-        `<tbody>${filaPriorHtml}${filaEgresadosHtml}${filaDesertoresNoInicHtml}${filasNeRePaHtml}${filaIntraHtml}</tbody>` +
+        `<tbody>${filaPriorHtml}${filaEgresadosHtml}${filaNoIniciadoHtml}${filaDesertoresHtml}${filasNeRePaHtml}${filaIntraHtml}</tbody>` +
         filaTeHtml;
 
       const obtenerFilasCeldaMatriz = (cond, per, perRef) => {
@@ -1303,6 +1377,7 @@
         if (cond === "INTRA") return intraFilasPorPeriodo.get(per) || [];
         if (cond === "TE") return teFilasPorPeriodo.get(per) || [];
         if (cond === "PRIOR_INTAKE") return teFilasPorPeriodo.get(perRef) || [];
+        if (cond === "NO_INICIADO") return noIniciadoFilasPorPeriodo.get(per) || [];
         if (cond === "DESERTORES") return desertoresFilasPorPeriodo.get(per) || [];
         return celdasMap.get(`${cond}__${per}`) || [];
       };
