@@ -78,7 +78,7 @@
           <div>
             <h2 class="text-base font-semibold text-slate-100">Matriz NE / RE / PA por Periodo (2024–2026) — Alumnos Únicos</h2>
             <p class="text-xs text-slate-400 mt-0.5">
-              Haz clic en cualquier celda para ver el detalle por <span class="text-slate-200 font-medium">mes_inicio_calc</span> (alumnos únicos en el periodo vs. alumnos total contando todos los meses de inicio).
+              Haz clic en cualquier celda para ver el detalle por <span class="text-slate-200 font-medium">mes_inicio_calc</span>. Dos condiciones en el mismo periodo solo se conservan si el alumno cursa 2+ carreras.
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-3">
@@ -94,7 +94,7 @@
                 <option value="__ALL__">Todas</option>
               </select>
             </div>
-            <div id="resumenKpisMatriz" class="flex items-center gap-2 pt-4 sm:pt-0"></div>
+            <div id="resumenKpisMatriz" class="flex flex-wrap items-center gap-2 pt-4 sm:pt-0"></div>
           </div>
         </div>
 
@@ -175,6 +175,9 @@
 
     const obtenerPeriodoFila = (r) => String(r.cod_periodo_calc || r.cod_periodo_sigu || "").trim();
 
+    const obtenerCarreraFila = (r) =>
+      String(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu || "SIN_CAR").trim();
+
     const normalizarEstadoTexto = (val) => {
       const s = String(val ?? "").trim().toUpperCase();
       return (!s || ["NAN", "NONE", "NULL", "UNDEFINED"].includes(s)) ? "" : s;
@@ -201,23 +204,25 @@
         return esFilaAbandono(r, calc) ? "ABANDONO" : calc;
       });
 
-      // Regla unánime: si algún curso es MATRICULADO (no abandono), el periodo es MATRICULADO
       const hayMatriculado = estadosCursos.some(e => e.includes("MATRICUL") && !e.includes("ABANDON"));
       if (hayMatriculado) return "MATRICULADO";
 
-      // Si todos cumplen una misma baja o convalidación, respeta esa unanimidad
       const noVacios = estadosCursos.filter(Boolean);
       if (noVacios.length > 0 && noVacios.every(e => e === "CONVALIDANTE")) return "CONVALIDANTE";
       if (noVacios.length > 0 && noVacios.every(e => e === "ABANDONO")) return "ABANDONO";
       if (noVacios.length > 0 && noVacios.every(e => e.includes("RETIR"))) return noVacios[0];
       if (noVacios.length > 0 && noVacios.every(e => e.includes("RESERV"))) return noVacios[0];
 
-      // Respaldo: estado_periodo_calc del JSON (si viene limpio) o primer estado
       const estadoJson = filas
         .map(r => normalizarEstadoTexto(r.estado_periodo_calc))
         .find(Boolean);
 
       return estadoJson || noVacios[0] || "MATRICULADO";
+    };
+
+    const esEstadoBajaPeriodo = (estadoTxt) => {
+      const s = normalizarEstadoTexto(estadoTxt);
+      return s.includes("RETIR") || s.includes("RESERV") || s.includes("ABANDON");
     };
 
     const obtenerCondicionFila = (r) => {
@@ -340,6 +345,84 @@
       });
     }
 
+    function resolverCondicionesPorReglaDobleCarrera(filas) {
+      const carrerasPorAlumPer = new Map();
+      const condsPorAlumPerCar = new Map();
+
+      filas.forEach(r => {
+        const alum = String(r.cod_alumno ?? "").trim();
+        const per = obtenerPeriodoFila(r);
+        const car = obtenerCarreraFila(r);
+        const cond = obtenerCondicionFila(r);
+        if (!alum || !per || !cond) return;
+
+        const kAP = `${alum}__${per}`;
+        if (!carrerasPorAlumPer.has(kAP)) carrerasPorAlumPer.set(kAP, new Set());
+        carrerasPorAlumPer.get(kAP).add(car);
+
+        const kAPC = `${alum}__${per}__${car}`;
+        if (!condsPorAlumPerCar.has(kAPC)) condsPorAlumPerCar.set(kAPC, new Set());
+        condsPorAlumPerCar.get(kAPC).add(cond);
+      });
+
+      const prioridad = { NE: 1, RE: 2, PA: 3 };
+      const casosDobleCarrera = [];
+      const condEfectivaPorAPC = new Map();
+
+      carrerasPorAlumPer.forEach((setCar, kAP) => {
+        if (setCar.size > 1) {
+          const [alum, per] = kAP.split("__");
+          casosDobleCarrera.push({ alum, per, carreras: [...setCar] });
+        }
+      });
+
+      condsPorAlumPerCar.forEach((setCond, kAPC) => {
+        const [alum, per] = kAPC.split("__");
+        const esDobleCarrera = (carrerasPorAlumPer.get(`${alum}__${per}`)?.size || 0) > 1;
+
+        if (setCond.size <= 1 || esDobleCarrera) {
+          condEfectivaPorAPC.set(kAPC, new Set(setCond));
+        } else {
+          const elegida = [...setCond].sort((a, b) => (prioridad[a] ?? 9) - (prioridad[b] ?? 9))[0];
+          condEfectivaPorAPC.set(kAPC, new Set([elegida]));
+        }
+      });
+
+      return { casosDobleCarrera, condEfectivaPorAPC };
+    }
+
+    function construirMapaIntraPorPeriodo(filas) {
+      const gruposPeriodo = new Map();
+      filas.forEach(r => {
+        const per = obtenerPeriodoFila(r);
+        const alum = String(r.cod_alumno ?? "").trim();
+        if (!per || !alum) return;
+
+        const grd = String(r.grado_norm || r.cod_grado_sigu || "POSGRADO").trim();
+        const car = obtenerCarreraFila(r);
+        const keyGap = `${grd}__${car}__${alum}__${per}`;
+
+        if (!gruposPeriodo.has(keyGap)) {
+          gruposPeriodo.set(keyGap, { per, alum, rows: [] });
+        }
+        gruposPeriodo.get(keyGap).rows.push(r);
+      });
+
+      const intraPorPeriodo = new Map();
+      const todosIntra = [];
+
+      gruposPeriodo.forEach(({ per, rows }) => {
+        const estadoPer = resolverEstadoPeriodoUnanime(rows);
+        if (esEstadoBajaPeriodo(estadoPer)) {
+          if (!intraPorPeriodo.has(per)) intraPorPeriodo.set(per, []);
+          intraPorPeriodo.get(per).push(...rows);
+          todosIntra.push(...rows);
+        }
+      });
+
+      return { intraPorPeriodo, todosIntra };
+    }
+
     function abrirDetalleCeldaNeRePa(condicion, periodo, filasCelda) {
       const alumnosUnicosPeriodo = new Set(
         filasCelda.map(r => String(r.cod_alumno ?? "").trim()).filter(Boolean)
@@ -450,41 +533,54 @@
       const periodos24_26 = [...new Set(filas.map(obtenerPeriodoFila).filter(Boolean))].sort(cmpPeriodo);
       const condiciones = ["NE", "RE", "PA"];
 
-      const celdasMap = new Map();
-      const totalPorPeriodoAlumnos = new Map();
-      const totalPorCondicionAlumnos = new Map();
-      const todosAlumnosMatriz = new Set();
+      const { casosDobleCarrera, condEfectivaPorAPC } = resolverCondicionesPorReglaDobleCarrera(filas);
 
+      const celdasMap = new Map();
+      const totalPorCondicionAlumnos = new Map();
       condiciones.forEach(c => totalPorCondicionAlumnos.set(c, new Set()));
-      periodos24_26.forEach(p => totalPorPeriodoAlumnos.set(p, new Set()));
 
       filas.forEach(r => {
         const cond = obtenerCondicionFila(r);
         const per = obtenerPeriodoFila(r);
         const alum = String(r.cod_alumno ?? "").trim();
+        const car = obtenerCarreraFila(r);
         if (!cond || !per || !alum) return;
+
+        const permitidas = condEfectivaPorAPC.get(`${alum}__${per}__${car}`);
+        if (permitidas && !permitidas.has(cond)) return;
 
         const key = `${cond}__${per}`;
         if (!celdasMap.has(key)) celdasMap.set(key, []);
         celdasMap.get(key).push(r);
-
         totalPorCondicionAlumnos.get(cond).add(alum);
-        totalPorPeriodoAlumnos.get(per).add(alum);
-        todosAlumnosMatriz.add(alum);
       });
+
+      const { intraPorPeriodo, todosIntra } = construirMapaIntraPorPeriodo(filas);
+      const totalIntraUnicos = new Set(todosIntra.map(x => String(x.cod_alumno ?? "").trim()).filter(Boolean));
+
+      const neTot = totalPorCondicionAlumnos.get("NE").size;
+      const reTot = totalPorCondicionAlumnos.get("RE").size;
+      const paTot = totalPorCondicionAlumnos.get("PA").size;
+      const netaTot = Math.max(0, neTot + reTot + paTot - totalIntraUnicos.size);
 
       kpiWrap.innerHTML = `
         <span class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-xs text-slate-200">
           Periodos: <strong class="text-white">${periodos24_26.length}</strong>
         </span>
         <span class="px-2.5 py-1.5 rounded-lg bg-emerald-950/80 border border-emerald-800/60 text-xs text-emerald-300">
-          NE: <strong>${totalPorCondicionAlumnos.get("NE").size.toLocaleString()}</strong>
+          NE: <strong>${neTot.toLocaleString()}</strong>
         </span>
         <span class="px-2.5 py-1.5 rounded-lg bg-amber-950/80 border border-amber-800/60 text-xs text-amber-300">
-          RE: <strong>${totalPorCondicionAlumnos.get("RE").size.toLocaleString()}</strong>
+          RE: <strong>${reTot.toLocaleString()}</strong>
         </span>
         <span class="px-2.5 py-1.5 rounded-lg bg-sky-950/80 border border-sky-800/60 text-xs text-sky-300">
-          PA: <strong>${totalPorCondicionAlumnos.get("PA").size.toLocaleString()}</strong>
+          PA: <strong>${paTot.toLocaleString()}</strong>
+        </span>
+        <span class="px-2.5 py-1.5 rounded-lg bg-rose-950/80 border border-rose-800/60 text-xs text-rose-300">
+          INTRA: <strong>${totalIntraUnicos.size.toLocaleString()}</strong>
+        </span>
+        <span class="px-2.5 py-1.5 rounded-lg bg-purple-950/80 border border-purple-800/60 text-xs text-purple-300" title="Alumnos-periodo con más de una carrera">
+          2+ carr.: <strong>${casosDobleCarrera.length.toLocaleString()}</strong>
         </span>
       `;
 
@@ -505,6 +601,7 @@
         NE: "bg-emerald-950 text-emerald-300 border-emerald-700/60",
         RE: "bg-amber-950 text-amber-300 border-amber-700/60",
         PA: "bg-sky-950 text-sky-300 border-sky-700/60",
+        INTRA: "bg-rose-950 text-rose-300 border-rose-700/60",
       };
 
       const theadHtml = `
@@ -512,18 +609,33 @@
           <tr>
             <th class="py-3 px-3.5 font-semibold sticky left-0 bg-slate-950 z-10 border-r border-slate-800 min-w-[120px]">Condición</th>
             ${periodos24_26.map(p => `<th class="py-3 px-3 font-semibold text-center whitespace-nowrap border-r border-slate-800/60 min-w-[92px]">${p}</th>`).join("")}
-            <th class="py-3 px-3.5 font-semibold text-center whitespace-nowrap bg-slate-900">Total Únicos</th>
+            <th class="py-3 px-3.5 font-semibold text-center whitespace-nowrap bg-slate-900">Total (NE+RE+PA-INTRA)</th>
           </tr>
         </thead>
       `;
 
       const bodyRowsHtml = condiciones.map(cond => {
         const totCondSet = totalPorCondicionAlumnos.get(cond);
+        const totCondRegs = filas.filter(x => {
+          const c = obtenerCondicionFila(x);
+          if (c !== cond) return false;
+          const alum = String(x.cod_alumno ?? "").trim();
+          const per = obtenerPeriodoFila(x);
+          const car = obtenerCarreraFila(x);
+          const permitidas = condEfectivaPorAPC.get(`${alum}__${per}__${car}`);
+          return !permitidas || permitidas.has(c);
+        }).length;
+
+        let sumaFilasUnicos = 0;
+        let sumaFilasRegs = 0;
+
         const celdasHtml = periodos24_26.map(per => {
           const filasCelda = celdasMap.get(`${cond}__${per}`) || [];
           const unicosSet = new Set(filasCelda.map(x => String(x.cod_alumno ?? "").trim()).filter(Boolean));
           const cantUnicos = unicosSet.size;
           const totalMeses = filasCelda.length;
+          sumaFilasUnicos += cantUnicos;
+          sumaFilasRegs += totalMeses;
 
           if (cantUnicos === 0) {
             return `<td class="py-3 px-3 text-center text-slate-600 border-r border-slate-800/50">—</td>`;
@@ -551,41 +663,98 @@
             ${celdasHtml}
             <td class="py-3 px-3.5 text-center font-bold text-white bg-slate-900/90">
               <div>${totCondSet.size.toLocaleString()}</div>
-              <div class="text-[10px] font-normal text-slate-400">(${filas.filter(x => obtenerCondicionFila(x) === cond).length.toLocaleString()} reg.)</div>
+              <div class="text-[10px] font-normal text-slate-400">(${totCondRegs.toLocaleString()} reg. · Σp ${sumaFilasUnicos.toLocaleString()}/${sumaFilasRegs.toLocaleString()})</div>
             </td>
           </tr>
         `;
       }).join("");
 
-      const filaTotalHtml = `
-        <tfoot class="bg-slate-950/90 border-t border-slate-700 font-semibold text-slate-200">
-          <tr>
-            <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800">Total Únicos Periodo</td>
-            ${periodos24_26.map(per => {
-              const setPer = totalPorPeriodoAlumnos.get(per);
-              const regsPer = filas.filter(x => obtenerPeriodoFila(x) === per).length;
-              return `
-                <td class="py-3 px-3 text-center border-r border-slate-800/50">
-                  <div class="text-sky-300 font-bold">${setPer.size.toLocaleString()}</div>
-                  <div class="text-[10px] font-normal text-slate-400">(${regsPer.toLocaleString()} reg.)</div>
-                </td>
-              `;
-            }).join("")}
-            <td class="py-3 px-3.5 text-center bg-slate-900 text-emerald-300 font-bold">
-              <div>${todosAlumnosMatriz.size.toLocaleString()}</div>
-              <div class="text-[10px] font-normal text-slate-400">(${filas.length.toLocaleString()} reg.)</div>
-            </td>
-          </tr>
-        </tfoot>
+      let sumaIntraUnicos = 0;
+      let sumaIntraRegs = 0;
+      const celdasIntraHtml = periodos24_26.map(per => {
+        const filasIntra = intraPorPeriodo.get(per) || [];
+        const unicosSet = new Set(filasIntra.map(x => String(x.cod_alumno ?? "").trim()).filter(Boolean));
+        const cantUnicos = unicosSet.size;
+        const totalMeses = filasIntra.length;
+        sumaIntraUnicos += cantUnicos;
+        sumaIntraRegs += totalMeses;
+
+        if (cantUnicos === 0) {
+          return `<td class="py-3 px-3 text-center text-slate-600 border-r border-slate-800/50">—</td>`;
+        }
+
+        return `
+          <td class="py-2 px-2 text-center border-r border-slate-800/50">
+            <button type="button"
+              data-cond="INTRA"
+              data-per="${per}"
+              class="btn-celda-ne-re-pa w-full rounded-lg py-2 px-2 bg-rose-950/50 hover:bg-rose-900/60 border border-rose-800/60 hover:border-rose-400/70 transition cursor-pointer group"
+              title="Baja a nivel periodo (RETIRADO / RESERVADO / ABANDONO)">
+              <div class="text-sm font-bold text-rose-200 group-hover:text-white">${cantUnicos.toLocaleString()}</div>
+              <div class="text-[10px] text-rose-300/80">(${totalMeses.toLocaleString()} reg.)</div>
+            </button>
+          </td>
+        `;
+      }).join("");
+
+      const filaIntraHtml = `
+        <tr class="border-b border-slate-800/70 bg-rose-950/15 hover:bg-rose-950/25">
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
+            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs ${badgeCondCls.INTRA}">INTRA</span>
+          </td>
+          ${celdasIntraHtml}
+          <td class="py-3 px-3.5 text-center font-bold text-rose-300 bg-slate-900/90">
+            <div>${totalIntraUnicos.size.toLocaleString()}</div>
+            <div class="text-[10px] font-normal text-slate-400">(${todosIntra.length.toLocaleString()} reg. · Σp ${sumaIntraUnicos.toLocaleString()}/${sumaIntraRegs.toLocaleString()})</div>
+          </td>
+        </tr>
       `;
 
-      tabla.innerHTML = theadHtml + `<tbody>${bodyRowsHtml}</tbody>` + filaTotalHtml;
+      const neRegs = filas.filter(x => obtenerCondicionFila(x) === "NE").length;
+      const reRegs = filas.filter(x => obtenerCondicionFila(x) === "RE").length;
+      const paRegs = filas.filter(x => obtenerCondicionFila(x) === "PA").length;
+      const netaRegs = Math.max(0, neRegs + reRegs + paRegs - todosIntra.length);
+
+      const filaTotalHorizontalHtml = `
+        <tr class="bg-slate-950/90 border-t border-slate-700 font-semibold text-slate-200">
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800">Total Horizontal</td>
+          ${periodos24_26.map(per => {
+            const neP = new Set((celdasMap.get(`NE__${per}`) || []).map(x => String(x.cod_alumno ?? "").trim()).filter(Boolean)).size;
+            const reP = new Set((celdasMap.get(`RE__${per}`) || []).map(x => String(x.cod_alumno ?? "").trim()).filter(Boolean)).size;
+            const paP = new Set((celdasMap.get(`PA__${per}`) || []).map(x => String(x.cod_alumno ?? "").trim()).filter(Boolean)).size;
+            const intraP = new Set((intraPorPeriodo.get(per) || []).map(x => String(x.cod_alumno ?? "").trim()).filter(Boolean)).size;
+
+            const neR = (celdasMap.get(`NE__${per}`) || []).length;
+            const reR = (celdasMap.get(`RE__${per}`) || []).length;
+            const paR = (celdasMap.get(`PA__${per}`) || []).length;
+            const intraR = (intraPorPeriodo.get(per) || []).length;
+
+            const netaP = Math.max(0, neP + reP + paP - intraP);
+            const netaR = Math.max(0, neR + reR + paR - intraR);
+
+            return `
+              <td class="py-3 px-3 text-center border-r border-slate-800/50">
+                <div class="text-emerald-300 font-bold">${netaP.toLocaleString()}</div>
+                <div class="text-[10px] font-normal text-slate-400">(${netaR.toLocaleString()} reg.)</div>
+              </td>
+            `;
+          }).join("")}
+          <td class="py-3 px-3.5 text-center bg-slate-900 text-emerald-300 font-bold">
+            <div>${netaTot.toLocaleString()}</div>
+            <div class="text-[10px] font-normal text-slate-400">(${netaRegs.toLocaleString()} reg.)</div>
+          </td>
+        </tr>
+      `;
+
+      tabla.innerHTML = theadHtml + `<tbody>${bodyRowsHtml}${filaIntraHtml}${filaTotalHorizontalHtml}</tbody>`;
 
       tabla.querySelectorAll(".btn-celda-ne-re-pa").forEach(btn => {
         btn.addEventListener("click", () => {
           const cond = btn.getAttribute("data-cond");
           const per = btn.getAttribute("data-per");
-          const filasCelda = celdasMap.get(`${cond}__${per}`) || [];
+          const filasCelda = cond === "INTRA"
+            ? (intraPorPeriodo.get(per) || [])
+            : (celdasMap.get(`${cond}__${per}`) || []);
           abrirDetalleCeldaNeRePa(cond, per, filasCelda);
         });
       });
