@@ -81,8 +81,8 @@
             <p class="text-xs text-slate-400 mt-0.5">
               Egresados desplazados +1 periodo (ej. <span class="text-slate-200 font-medium">20252U → 20253U</span>).
               <span class="text-slate-200 font-medium">PRIOR INTAKE</span> = TE del periodo anterior (n−1; en 20241U usa TE 20233U sin mostrarlo) ·
-              <span class="text-slate-200 font-medium">NO INICIADO</span> = RE(p) fuera de PRIOR ·
               <span class="text-slate-200 font-medium">DESERTORES</span> = PRIOR − EGRESADOS − RE − NO INICIADO ·
+              <span class="text-slate-200 font-medium">NO INICIADO</span> = RE(p) fuera de PRIOR ·
               <span class="text-slate-200 font-medium">INTRA</span> = bajas en base (RE ∪ PA ∪ NE) ·
               <span class="text-slate-200 font-medium">TE</span> = (NE + RE + PA) − INTRA.
             </p>
@@ -603,7 +603,7 @@
         };
 
         extraNoIniciadoHtml = `
-          <div class="bg-rose-950/40 border border-rose-700/60 rounded-lg px-3 py-2 text-xs text-rose-100 mb-2">
+          <div class="bg-violet-950/40 border border-violet-700/60 rounded-lg px-3 py-2 text-xs text-violet-100 mb-2">
             Alumnos clasificados como <span class="font-bold">RE</span> en <span class="font-bold">${escaparHtml(periodo)}</span>
             que <span class="font-bold">no</span> figuraban en <span class="font-bold">PRIOR INTAKE (TE ${escaparHtml(meta.perPrev)})</span>
             (diferencia RE actual vs. prior).
@@ -617,8 +617,8 @@
               <div class="text-[11px] text-indigo-300">RE en PRIOR (${escaparHtml(meta.perPrev)})</div>
               <div class="text-sm font-bold text-white mt-0.5">${meta.reEnPrior.toLocaleString()}</div>
             </div>
-            <div class="bg-rose-950/50 border border-rose-700/60 rounded-lg p-2.5">
-              <div class="text-[11px] text-rose-300">NO INICIADO (fuera de PRIOR)</div>
+            <div class="bg-violet-950/50 border border-violet-700/60 rounded-lg p-2.5">
+              <div class="text-[11px] text-violet-300">NO INICIADO (fuera de PRIOR)</div>
               <div class="text-sm font-bold text-white mt-0.5">${meta.noIniciadoTotal.toLocaleString()}</div>
             </div>
           </div>
@@ -667,12 +667,12 @@
               <div class="text-[11px] text-amber-300">RE quitados (en PRIOR)</div>
               <div class="text-sm font-bold text-white mt-0.5">${meta.reEnPrior.toLocaleString()} <span class="text-[10px] font-normal text-amber-200/80">/ ${meta.reTotal.toLocaleString()}</span></div>
             </div>
-            <div class="bg-violet-950/50 border border-violet-700/60 rounded-lg p-2.5">
-              <div class="text-[11px] text-violet-300">EGRESADOS quitados (en PRIOR)</div>
-              <div class="text-sm font-bold text-white mt-0.5">${meta.egEnPrior.toLocaleString()} <span class="text-[10px] font-normal text-violet-200/80">/ ${meta.egTotal.toLocaleString()}</span></div>
-            </div>
             <div class="bg-rose-950/50 border border-rose-700/60 rounded-lg p-2.5">
-              <div class="text-[11px] text-rose-300">NO INICIADO (${escaparHtml(periodo)})</div>
+              <div class="text-[11px] text-rose-300">EGRESADOS quitados (en PRIOR)</div>
+              <div class="text-sm font-bold text-white mt-0.5">${meta.egEnPrior.toLocaleString()} <span class="text-[10px] font-normal text-rose-200/80">/ ${meta.egTotal.toLocaleString()}</span></div>
+            </div>
+            <div class="bg-violet-950/50 border border-violet-700/60 rounded-lg p-2.5">
+              <div class="text-[11px] text-violet-300">NO INICIADO (${escaparHtml(periodo)})</div>
               <div class="text-sm font-bold text-white mt-0.5">${meta.noIniciadoTotal.toLocaleString()}</div>
             </div>
           </div>
@@ -691,8 +691,8 @@
                   ${escaparHtml(meta.reFueraPriorCodigos.join(", ") || "—")}
                 </div>
               </div>
-              <div class="bg-violet-950/30 border border-violet-700/50 rounded-lg p-2.5">
-                <div class="font-semibold text-violet-300 mb-1">
+              <div class="bg-rose-950/30 border border-rose-700/50 rounded-lg p-2.5">
+                <div class="font-semibold text-rose-300 mb-1">
                   EGRESADOS (+1P) en ${escaparHtml(periodo)} NO presentes en PRIOR (${meta.egFueraPriorCodigos.length})
                 </div>
                 <div class="text-[11px] text-slate-200 break-words select-all">
@@ -1104,7 +1104,7 @@
         <span class="px-2.5 py-1.5 rounded-lg bg-sky-950/80 border border-sky-800/60 text-xs text-sky-300">
           PA: <strong>${totalPorCondicionAlumnos.get("PA").size.toLocaleString()}</strong>
         </span>
-        <span class="px-2.5 py-1.5 rounded-lg bg-violet-950/80 border border-violet-800/60 text-xs text-violet-300">
+        <span class="px-2.5 py-1.5 rounded-lg bg-rose-950/80 border border-rose-800/60 text-xs text-rose-300">
           EGRESADOS (+1P): <strong>${todosAlumnosEgresados.size.toLocaleString()}</strong>
         </span>
         <span class="px-2.5 py-1.5 rounded-lg bg-rose-950/80 border border-rose-800/60 text-xs text-rose-300">
@@ -1168,9 +1168,9 @@
       `;
 
       const filaEgresadosHtml = `
-        <tr class="border-b border-slate-800/70 hover:bg-slate-900/40">
+        <tr class="border-b border-slate-800/70 bg-rose-950/15 hover:bg-rose-950/25">
           <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
-            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs bg-violet-950 text-violet-300 border-violet-700/60">EGRESADOS (+1P)</span>
+            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs bg-rose-950 text-rose-300 border-rose-700/60">EGRESADOS (+1P)</span>
           </td>
           ${periodos24_26.map((per, idx) => {
             const filasEg = egresadosPorPeriodoCorrido.get(per) || [];
@@ -1187,38 +1187,6 @@
                   titulo: cantEg.toLocaleString(),
                   subtitulo: `prev ${d.conCursoPrev.size} · sin ${d.sinCursoPrev.size}`,
                   titleAttr: `Egresados desplazados +1 periodo hacia ${per} · Con curso en ${d.perAnterior}: ${d.conCursoPrev.size} · Sin curso: ${d.sinCursoPrev.size}`,
-                  btnCls: "bg-violet-950/40 hover:bg-violet-900/60 border-violet-700/60 hover:border-violet-400/70",
-                  mainCls: "text-violet-200 group-hover:text-white",
-                  subCls: "text-violet-300/80",
-                  dlCls: "bg-violet-950/90 text-violet-200 border-violet-600/70 hover:bg-violet-700 hover:text-white",
-                })}
-              </td>
-            `;
-          }).join("")}
-        </tr>
-      `;
-
-      const filaNoIniciadoHtml = `
-        <tr class="border-b border-slate-800/70 bg-rose-950/15">
-          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
-            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs bg-rose-950 text-rose-300 border-rose-700/60">NO INICIADO</span>
-            <span class="block text-[10px] font-normal text-rose-300/75 mt-0.5">RE(p) fuera de PRIOR</span>
-          </td>
-          ${periodos24_26.map((per, idx) => {
-            const perPrev = idx === 0 ? correrPeriodoAnterior(per) : periodos24_26[idx - 1];
-            if (!perPrev) {
-              return `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>`;
-            }
-            const cant = noIniciadoArr[idx];
-            const filasNi = noIniciadoFilasPorPeriodo.get(per) || [];
-            return `
-              <td class="py-2 px-2 text-center border-r border-slate-800/50">
-                ${renderTarjetaMatrizHtml({
-                  cond: "NO_INICIADO",
-                  per,
-                  titulo: cant.toLocaleString(),
-                  subtitulo: `(${filasNi.length.toLocaleString()} reg.)`,
-                  titleAttr: `RE de ${per} que no están en PRIOR INTAKE (${perPrev})`,
                   btnCls: "bg-rose-950/45 hover:bg-rose-900/65 border-rose-700/60 hover:border-rose-400/70",
                   mainCls: "text-rose-200 group-hover:text-white",
                   subCls: "text-rose-300/80",
@@ -1256,6 +1224,38 @@
                   mainCls: "text-rose-200 group-hover:text-white",
                   subCls: "text-rose-300/80",
                   dlCls: "bg-rose-950/90 text-rose-200 border-rose-600/70 hover:bg-rose-700 hover:text-white",
+                })}
+              </td>
+            `;
+          }).join("")}
+        </tr>
+      `;
+
+      const filaNoIniciadoHtml = `
+        <tr class="border-b border-slate-800/70 bg-violet-950/15 hover:bg-violet-950/25">
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
+            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs bg-violet-950 text-violet-300 border-violet-700/60">NO INICIADO</span>
+            <span class="block text-[10px] font-normal text-violet-300/75 mt-0.5">RE(p) fuera de PRIOR</span>
+          </td>
+          ${periodos24_26.map((per, idx) => {
+            const perPrev = idx === 0 ? correrPeriodoAnterior(per) : periodos24_26[idx - 1];
+            if (!perPrev) {
+              return `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>`;
+            }
+            const cant = noIniciadoArr[idx];
+            const filasNi = noIniciadoFilasPorPeriodo.get(per) || [];
+            return `
+              <td class="py-2 px-2 text-center border-r border-slate-800/50">
+                ${renderTarjetaMatrizHtml({
+                  cond: "NO_INICIADO",
+                  per,
+                  titulo: cant.toLocaleString(),
+                  subtitulo: `(${filasNi.length.toLocaleString()} reg.)`,
+                  titleAttr: `RE de ${per} que no están en PRIOR INTAKE (${perPrev})`,
+                  btnCls: "bg-violet-950/40 hover:bg-violet-900/60 border-violet-700/60 hover:border-violet-400/70",
+                  mainCls: "text-violet-200 group-hover:text-white",
+                  subCls: "text-violet-300/80",
+                  dlCls: "bg-violet-950/90 text-violet-200 border-violet-600/70 hover:bg-violet-700 hover:text-white",
                 })}
               </td>
             `;
@@ -1369,7 +1369,7 @@
 
       tabla.innerHTML =
         theadHtml +
-        `<tbody>${filaPriorHtml}${filaEgresadosHtml}${filaNoIniciadoHtml}${filaDesertoresHtml}${filasNeRePaHtml}${filaIntraHtml}</tbody>` +
+        `<tbody>${filaPriorHtml}${filaEgresadosHtml}${filaDesertoresHtml}${filaNoIniciadoHtml}${filasNeRePaHtml}${filaIntraHtml}</tbody>` +
         filaTeHtml;
 
       const obtenerFilasCeldaMatriz = (cond, per, perRef) => {
