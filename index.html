@@ -175,10 +175,49 @@
 
     const obtenerPeriodoFila = (r) => String(r.cod_periodo_calc || r.cod_periodo_sigu || "").trim();
 
+    const normalizarEstadoTexto = (val) => {
+      const s = String(val ?? "").trim().toUpperCase();
+      return (!s || ["NAN", "NONE", "NULL", "UNDEFINED"].includes(s)) ? "" : s;
+    };
+
     const obtenerEstadoCalc = (r) => {
-      const v = String(r.estado_calc ?? r.estado_calculado ?? "").trim();
-      if (v && !["nan", "none", "null"].includes(v.toLowerCase())) return v;
-      return String(r.estado_mat || r.estado || "").trim();
+      const v = normalizarEstadoTexto(r.estado_calc ?? r.estado_calculado);
+      if (v) return v;
+      return normalizarEstadoTexto(r.estado_mat ?? r.estado);
+    };
+
+    const esFilaAbandono = (r, estadoCalc) => {
+      const prom = Number(r?.promedio_curso ?? r?.promedio);
+      const estBase = normalizarEstadoTexto(r?.estado_mat ?? r?.estado);
+      return estadoCalc === "ABANDONO" || (prom === -1 && estBase.includes("MATRICUL"));
+    };
+
+    const resolverEstadoPeriodoUnanime = (filasPeriodo) => {
+      const filas = Array.isArray(filasPeriodo) ? filasPeriodo : [];
+      if (!filas.length) return "SIN ESTADO";
+
+      const estadosCursos = filas.map(r => {
+        const calc = obtenerEstadoCalc(r);
+        return esFilaAbandono(r, calc) ? "ABANDONO" : calc;
+      });
+
+      // Regla unánime: si algún curso es MATRICULADO (no abandono), el periodo es MATRICULADO
+      const hayMatriculado = estadosCursos.some(e => e.includes("MATRICUL") && !e.includes("ABANDON"));
+      if (hayMatriculado) return "MATRICULADO";
+
+      // Si todos cumplen una misma baja o convalidación, respeta esa unanimidad
+      const noVacios = estadosCursos.filter(Boolean);
+      if (noVacios.length > 0 && noVacios.every(e => e === "CONVALIDANTE")) return "CONVALIDANTE";
+      if (noVacios.length > 0 && noVacios.every(e => e === "ABANDONO")) return "ABANDONO";
+      if (noVacios.length > 0 && noVacios.every(e => e.includes("RETIR"))) return noVacios[0];
+      if (noVacios.length > 0 && noVacios.every(e => e.includes("RESERV"))) return noVacios[0];
+
+      // Respaldo: estado_periodo_calc del JSON (si viene limpio) o primer estado
+      const estadoJson = filas
+        .map(r => normalizarEstadoTexto(r.estado_periodo_calc))
+        .find(Boolean);
+
+      return estadoJson || noVacios[0] || "MATRICULADO";
     };
 
     const obtenerCondicionFila = (r) => {
@@ -762,7 +801,7 @@
         const gAct = fuente.find(x => x.grupo_inicio_actual)?.grupo_inicio_actual || null;
         const nivAct = fuente.find(x => x.nivel_grupo)?.nivel_grupo || null;
         const mesCalc = fuente.map(obtenerMesInicioCalc).find(m => m && m !== "SIN_MES_INICIO") || "—";
-        const estadoCalc = fuente.map(obtenerEstadoCalc).find(Boolean) || "SIN ESTADO";
+        const estadoCalc = resolverEstadoPeriodoUnanime(fuente);
         const condCalc = fuente.map(obtenerCondicionFila).find(Boolean) || "—";
         const motivoCalc = fuente.map(x => String(x.motivo_ne_re_pa ?? "").trim()).find(Boolean) || "";
 
