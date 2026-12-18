@@ -109,7 +109,7 @@
 
   </div>
 
-  <!-- Modal de detalle de cursos / celda NE-RE-PA / EGRESADOS -->
+  <!-- Modal de detalle de cursos / celda NE-RE-PA / EGRESADOS / INTRA -->
   <div id="modalCursos" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-50">
     <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-3xl w-full p-5 space-y-3">
       <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
@@ -501,6 +501,7 @@
       });
 
       const intraPorPeriodo = new Map();
+      const intraFilasPorPeriodo = new Map();
       filasBaseFiltradas.forEach(r => {
         const per = obtenerPeriodoFila(r);
         const anio = extraerAnioPeriodo(per);
@@ -508,7 +509,9 @@
         if (!esFilaBajaIntraciclo(r)) return;
         const alum = String(r.cod_alumno ?? "").trim();
         if (!intraPorPeriodo.has(per)) intraPorPeriodo.set(per, new Set());
+        if (!intraFilasPorPeriodo.has(per)) intraFilasPorPeriodo.set(per, []);
         intraPorPeriodo.get(per).add(alum);
+        intraFilasPorPeriodo.get(per).push(r);
       });
 
       const tabla = document.getElementById("tablaMatrizNeRePa");
@@ -583,6 +586,7 @@
       const sumaPrior = priorIntakeArr.reduce((a, b) => a + b, 0);
       const sumaDesertoresNoInic = desertoresNoInicArr.reduce((a, b) => a + b, 0);
       const sumaTe = teArr.reduce((a, b) => a + b, 0);
+      const totalIntraRegs = [...intraFilasPorPeriodo.values()].reduce((acc, a) => acc + a.length, 0);
 
       kpiWrap.innerHTML = `
         <span class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-xs text-slate-200">
@@ -599,6 +603,9 @@
         </span>
         <span class="px-2.5 py-1.5 rounded-lg bg-violet-950/80 border border-violet-800/60 text-xs text-violet-300">
           EGRESADOS (+1P): <strong>${todosAlumnosEgresados.size.toLocaleString()}</strong>
+        </span>
+        <span class="px-2.5 py-1.5 rounded-lg bg-rose-950/80 border border-rose-800/60 text-xs text-rose-300">
+          INTRA: <strong>${totalIntraUnicos.toLocaleString()}</strong>
         </span>
       `;
 
@@ -732,6 +739,38 @@
         `;
       }).join("");
 
+      // Fila 7: INTRA (debajo de NE)
+      const filaIntraHtml = `
+        <tr class="border-b border-slate-800/70 hover:bg-slate-900/40">
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
+            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs bg-rose-950/80 text-rose-300 border-rose-700/60">INTRA</span>
+          </td>
+          ${periodos24_26.map((per, idx) => {
+            const filasIntra = intraFilasPorPeriodo.get(per) || [];
+            const cantIntra = intraArr[idx];
+            if (cantIntra === 0) {
+              return `<td class="py-3 px-3 text-center text-slate-600 border-r border-slate-800/50">—</td>`;
+            }
+            return `
+              <td class="py-2 px-2 text-center border-r border-slate-800/50">
+                <button type="button"
+                  data-cond="INTRA"
+                  data-per="${per}"
+                  class="btn-celda-ne-re-pa w-full rounded-lg py-2 px-2 bg-rose-950/40 hover:bg-rose-900/60 border border-rose-700/60 transition cursor-pointer group"
+                  title="Bajas intraciclo en ${per} (clic para detalle)">
+                  <div class="text-sm font-bold text-rose-200 group-hover:text-white">${cantIntra.toLocaleString()}</div>
+                  <div class="text-[10px] text-rose-300/80">(${filasIntra.length.toLocaleString()} reg.)</div>
+                </button>
+              </td>
+            `;
+          }).join("")}
+          <td class="py-3 px-3.5 text-center font-bold text-rose-200 bg-slate-900/90">
+            <div>${totalIntraUnicos.toLocaleString()}</div>
+            <div class="text-[10px] font-normal text-slate-400">(${totalIntraRegs.toLocaleString()} reg.)</div>
+          </td>
+        </tr>
+      `;
+
       // Fila final TE: (NE + RE + PA) - EGRESADOS - INTRA
       const filaTeHtml = `
         <tfoot class="bg-slate-950/90 border-t border-slate-700 font-semibold text-slate-200">
@@ -742,17 +781,14 @@
             </td>
             ${periodos24_26.map((_, idx) => {
               const te = teArr[idx];
-              const intra = intraArr[idx];
               return `
                 <td class="py-3 px-3 text-center border-r border-slate-800/50">
                   <div class="text-emerald-300 font-bold text-sm">${te.toLocaleString()}</div>
-                  <div class="text-[10px] font-normal text-slate-400">(intra: ${intra.toLocaleString()})</div>
                 </td>
               `;
             }).join("")}
             <td class="py-3 px-3.5 text-center bg-slate-900 text-emerald-300 font-bold">
               <div>${sumaTe.toLocaleString()}</div>
-              <div class="text-[10px] font-normal text-slate-400">(intra: ${totalIntraUnicos.toLocaleString()})</div>
             </td>
           </tr>
         </tfoot>
@@ -760,7 +796,7 @@
 
       tabla.innerHTML =
         theadHtml +
-        `<tbody>${filaPriorHtml}${filaEgresadosHtml}${filaDesertoresNoInicHtml}${filasNeRePaHtml}</tbody>` +
+        `<tbody>${filaPriorHtml}${filaEgresadosHtml}${filaDesertoresNoInicHtml}${filasNeRePaHtml}${filaIntraHtml}</tbody>` +
         filaTeHtml;
 
       tabla.querySelectorAll(".btn-celda-ne-re-pa").forEach(btn => {
@@ -769,6 +805,8 @@
           const per = btn.getAttribute("data-per");
           const filasCelda = cond === "EGRESADOS"
             ? (egresadosPorPeriodoCorrido.get(per) || [])
+            : cond === "INTRA"
+            ? (intraFilasPorPeriodo.get(per) || [])
             : (celdasMap.get(`${cond}__${per}`) || []);
           abrirDetalleCeldaNeRePa(cond, per, filasCelda);
         });
