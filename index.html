@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Trayectoria de Alumno y Grupos de Inicio</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <style>
     body { background-color: #0b1020; color: #e2e8f0; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
     .scroll-x::-webkit-scrollbar { height: 8px; }
@@ -110,7 +111,7 @@
 
   </div>
 
-  <!-- Modal de detalle de cursos / celda NE-RE-PA / EGRESADOS / INTRA / TE / PRIOR_INTAKE / DESERTORES -->
+  <!-- Modal de detalle -->
   <div id="modalCursos" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-50">
     <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-3xl w-full p-5 space-y-3">
       <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
@@ -125,7 +126,6 @@
     let baseData = [];
     let gruposData = [];
 
-    // Contexto auxiliar para los modales de TE, PRIOR_INTAKE y DESERTORES
     let ctxMatrizTe = {
       celdasMap: new Map(),
       intraPorPeriodo: new Map(),
@@ -391,6 +391,136 @@
         conCursoPrev,
         sinCursoPrev,
       };
+    }
+
+    function descargarExcelCeldaMatriz(condicion, periodo, filasCelda, periodoOrigenTe = null) {
+      if (typeof XLSX === "undefined") {
+        alert("No se cargó la librería XLSX para exportar Excel.");
+        return;
+      }
+
+      const filas = Array.isArray(filasCelda) ? filasCelda : [];
+      const perRef = condicion === "PRIOR_INTAKE" && periodoOrigenTe ? periodoOrigenTe : periodo;
+
+      const mapaUnicos = new Map();
+      filas.forEach(r => {
+        const cod = limpiarTexto(r.cod_alumno);
+        if (!cod) return;
+
+        const grado = limpiarTexto(r.grado_norm || r.cod_grado_sigu);
+        const carrera = limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu);
+        const mesIni = obtenerMesInicioCalc(r);
+        const perFila = obtenerPeriodoFila(r);
+        const estadoPer = normalizarEstadoTexto(r.estado_periodo_calc) || obtenerEstadoCalc(r);
+        const condFila = obtenerCondicionFila(r) || condicion;
+        const motivo = limpiarTexto(r.motivo_ne_re_pa);
+        const grupoOri = limpiarTexto(r.grupo_origen);
+        const grupoAct = limpiarTexto(r.grupo_inicio_actual);
+        const curso = limpiarTexto(r.cod_curso).toUpperCase();
+
+        if (!mapaUnicos.has(cod)) {
+          mapaUnicos.set(cod, {
+            cod_alumno: cod,
+            condicion_celda: condicion,
+            periodo_mostrado: periodo,
+            periodo_referencia: perRef,
+            grado_norm: grado,
+            carrera_unificada: carrera,
+            cod_periodo_calc: perFila,
+            mes_inicio_calc: mesIni,
+            estado_periodo_calc: estadoPer,
+            condicion_ne_re_pa: condFila,
+            motivo_ne_re_pa: motivo,
+            grupo_origen: grupoOri,
+            grupo_inicio_actual: grupoAct,
+            total_registros_en_celda: 1,
+            cursos_en_celda: new Set(curso ? [curso] : []),
+          });
+        } else {
+          const item = mapaUnicos.get(cod);
+          item.total_registros_en_celda += 1;
+          if (curso) item.cursos_en_celda.add(curso);
+        }
+      });
+
+      const hojaUnicos = [...mapaUnicos.values()]
+        .sort((a, b) => a.cod_alumno.localeCompare(b.cod_alumno))
+        .map(u => ({
+          cod_alumno: u.cod_alumno,
+          condicion_celda: u.condicion_celda,
+          periodo_mostrado: u.periodo_mostrado,
+          periodo_referencia: u.periodo_referencia,
+          grado_norm: u.grado_norm,
+          carrera_unificada: u.carrera_unificada,
+          cod_periodo_calc: u.cod_periodo_calc,
+          mes_inicio_calc: u.mes_inicio_calc,
+          estado_periodo_calc: u.estado_periodo_calc,
+          condicion_ne_re_pa: u.condicion_ne_re_pa,
+          motivo_ne_re_pa: u.motivo_ne_re_pa,
+          grupo_origen: u.grupo_origen,
+          grupo_inicio_actual: u.grupo_inicio_actual,
+          total_registros_en_celda: u.total_registros_en_celda,
+          cursos_en_celda: [...u.cursos_en_celda].sort().join(", "),
+        }));
+
+      const hojaRegistros = filas.map(r => ({
+        condicion_celda: condicion,
+        periodo_mostrado: periodo,
+        periodo_referencia: perRef,
+        ...r,
+      }));
+
+      const wb = XLSX.utils.book_new();
+      const wsUnicos = XLSX.utils.json_to_sheet(
+        hojaUnicos.length ? hojaUnicos : [{ aviso: "Sin alumnos únicos en este corte" }]
+      );
+      const wsRegistros = XLSX.utils.json_to_sheet(
+        hojaRegistros.length ? hojaRegistros : [{ aviso: "Sin registros en este corte" }]
+      );
+
+      XLSX.utils.book_append_sheet(wb, wsUnicos, "Alumnos_Unicos");
+      XLSX.utils.book_append_sheet(wb, wsRegistros, "Registros");
+
+      const fGrado = limpiarTexto(document.getElementById("filtroGradoMatriz")?.value || "Todos");
+      const fCarrera = limpiarTexto(document.getElementById("filtroCarreraMatriz")?.value || "Todas");
+      const tagFiltro = (fGrado !== "__ALL__" || fCarrera !== "__ALL__") ? "_filtrado" : "";
+      const nombreArchivo = `${condicion}_${periodo}${tagFiltro}.xlsx`;
+
+      XLSX.writeFile(wb, nombreArchivo);
+    }
+
+    function renderTarjetaMatrizHtml({
+      cond,
+      per,
+      perRef = "",
+      titulo,
+      subtitulo,
+      titleAttr,
+      btnCls,
+      mainCls,
+      subCls,
+      dlCls,
+    }) {
+      return `
+        <div class="relative w-full rounded-lg border transition group ${btnCls}" title="${escaparHtml(titleAttr)}">
+          <button type="button"
+            data-cond="${escaparHtml(cond)}"
+            data-per="${escaparHtml(per)}"
+            ${perRef ? `data-per-ref="${escaparHtml(perRef)}"` : ""}
+            class="btn-celda-ne-re-pa w-full rounded-lg py-2 px-2 pr-7 text-center cursor-pointer">
+            <div class="text-sm font-bold ${mainCls}">${escaparHtml(titulo)}</div>
+            <div class="text-[10px] font-normal ${subCls}">${escaparHtml(subtitulo)}</div>
+          </button>
+          <button type="button"
+            data-dl-cond="${escaparHtml(cond)}"
+            data-dl-per="${escaparHtml(per)}"
+            ${perRef ? `data-dl-per-ref="${escaparHtml(perRef)}"` : ""}
+            class="btn-dl-excel-celda absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded text-[9px] font-semibold border transition cursor-pointer ${dlCls}"
+            title="Descargar Excel (Hoja 1: Alumnos_Unicos · Hoja 2: Registros)">
+            XLS
+          </button>
+        </div>
+      `;
     }
 
     function abrirDetalleCeldaNeRePa(condicion, periodo, filasCelda, cursosPorPeriodoMap = new Map(), filasFueraBase = [], periodoOrigenTe = null) {
@@ -692,7 +822,6 @@
 
       const cursosPorPeriodoMap = construirMapaAlumnosConCursoPorPeriodo(filasBaseFiltradas);
 
-      // Egresados desplazados +1 periodo (ej. 20252U -> 20253U), incluyendo 2023 para cálculo previo de 20241U
       const egresadosPorPeriodoCorrido = new Map();
       const egresadosAlumnoKeyVistos = new Set();
       filasBaseFiltradas.forEach(r => {
@@ -712,7 +841,6 @@
         }
       });
 
-      // Filas de condición en rango de cálculo (2023-2026) para resolver TE 20233U sin mostrarlo
       const filasCondCalc = filasBaseFiltradas.filter(r => {
         const cond = obtenerCondicionFila(r);
         if (!cond) return false;
@@ -721,7 +849,6 @@
         return anio !== null && anio >= 2023 && anio <= 2026;
       });
 
-      // Base RE U PA U NE por periodo tal como viene en el JSON
       const basePorPeriodo = new Map();
       filasCondCalc.forEach(r => {
         const per = obtenerPeriodoFila(r);
@@ -731,7 +858,6 @@
         basePorPeriodo.get(per).add(alum);
       });
 
-      // INTRA estrictamente sobre alumnos pertenecientes a RE U PA U NE del periodo
       const intraPorPeriodo = new Map();
       const intraFilasPorPeriodo = new Map();
       const intraFueraBasePorPeriodo = new Map();
@@ -779,7 +905,6 @@
         celdasMap.get(key).push(r);
       });
 
-      // TE por periodo en todo el rango de cálculo (incluye 20233U)
       const teFilasPorPeriodo = new Map();
       const teAlumnosPorPeriodo = new Map();
       periodosCalc.forEach(per => {
@@ -793,7 +918,6 @@
         teFilasPorPeriodo.set(per, filasTe);
       });
 
-      // Periodos visibles en la matriz (2024-2026)
       const periodos24_26 = periodosCalc.filter(per => {
         const anio = extraerAnioPeriodo(per);
         return anio !== null && anio >= 2024 && anio <= 2026;
@@ -847,7 +971,6 @@
         const filasEg = egresadosPorPeriodoCorrido.get(per) || [];
         const egSet = new Set(filasEg.map(x => limpiarTexto(x.cod_alumno)).filter(Boolean));
         const eg = egSet.size;
-        totalEgresadosRegs += 0; // ya acumulado arriba por periodo visible
 
         const intra = (intraPorPeriodo.get(per) || new Set()).size;
         totalIntraUnicos += intra;
@@ -945,7 +1068,7 @@
         <thead class="bg-slate-950/90 text-slate-300 border-b border-slate-800">
           <tr>
             <th class="py-3 px-3.5 font-semibold sticky left-0 bg-slate-950 z-10 border-r border-slate-800 min-w-[185px]">Condición</th>
-            ${periodos24_26.map(p => `<th class="py-3 px-3 font-semibold text-center whitespace-nowrap border-r border-slate-800/60 min-w-[104px]">${escaparHtml(p)}</th>`).join("")}
+            ${periodos24_26.map(p => `<th class="py-3 px-3 font-semibold text-center whitespace-nowrap border-r border-slate-800/60 min-w-[112px]">${escaparHtml(p)}</th>`).join("")}
             <th class="py-3 px-3.5 font-semibold text-center whitespace-nowrap bg-slate-900">Total / TE</th>
           </tr>
         </thead>
@@ -966,15 +1089,18 @@
             const filasPrevTe = teFilasPorPeriodo.get(perPrev) || [];
             return `
               <td class="py-2 px-2 text-center border-r border-slate-800/50">
-                <button type="button"
-                  data-cond="PRIOR_INTAKE"
-                  data-per="${escaparHtml(per)}"
-                  data-per-ref="${escaparHtml(perPrev)}"
-                  class="btn-celda-ne-re-pa w-full rounded-lg py-2 px-2 bg-indigo-950/45 hover:bg-indigo-900/65 border border-indigo-700/60 hover:border-indigo-400/70 transition cursor-pointer group"
-                  title="Ver alumnos de PRIOR INTAKE en ${escaparHtml(per)} (TE de ${escaparHtml(perPrev)} · ${filasPrevTe.length.toLocaleString()} reg.)">
-                  <div class="text-sm font-bold text-indigo-200 group-hover:text-white">${val.toLocaleString()}</div>
-                  <div class="text-[10px] font-normal text-indigo-300/80">TE ${escaparHtml(perPrev)}</div>
-                </button>
+                ${renderTarjetaMatrizHtml({
+                  cond: "PRIOR_INTAKE",
+                  per,
+                  perRef: perPrev,
+                  titulo: val.toLocaleString(),
+                  subtitulo: `TE ${perPrev}`,
+                  titleAttr: `Ver alumnos de PRIOR INTAKE en ${per} (TE de ${perPrev} · ${filasPrevTe.length.toLocaleString()} reg.)`,
+                  btnCls: "bg-indigo-950/45 hover:bg-indigo-900/65 border-indigo-700/60 hover:border-indigo-400/70",
+                  mainCls: "text-indigo-200 group-hover:text-white",
+                  subCls: "text-indigo-300/80",
+                  dlCls: "bg-indigo-950/90 text-indigo-200 border-indigo-600/70 hover:bg-indigo-700 hover:text-white",
+                })}
               </td>
             `;
           }).join("")}
@@ -996,14 +1122,17 @@
             const d = calcularDesgloseEgresadosPeriodo(per, filasEg, cursosPorPeriodoMap);
             return `
               <td class="py-2 px-2 text-center border-r border-slate-800/50">
-                <button type="button"
-                  data-cond="EGRESADOS"
-                  data-per="${escaparHtml(per)}"
-                  class="btn-celda-ne-re-pa w-full rounded-lg py-2 px-2 bg-violet-950/40 hover:bg-violet-900/60 border border-violet-700/60 hover:border-violet-400/70 transition cursor-pointer group"
-                  title="Egresados desplazados +1 periodo hacia ${escaparHtml(per)} · Con curso en ${escaparHtml(d.perAnterior)}: ${d.conCursoPrev.size} · Sin curso: ${d.sinCursoPrev.size}">
-                  <div class="text-sm font-bold text-violet-200 group-hover:text-white">${cantEg.toLocaleString()}</div>
-                  <div class="text-[10px] font-normal text-violet-300/80">prev ${d.conCursoPrev.size} · sin ${d.sinCursoPrev.size}</div>
-                </button>
+                ${renderTarjetaMatrizHtml({
+                  cond: "EGRESADOS",
+                  per,
+                  titulo: cantEg.toLocaleString(),
+                  subtitulo: `prev ${d.conCursoPrev.size} · sin ${d.sinCursoPrev.size}`,
+                  titleAttr: `Egresados desplazados +1 periodo hacia ${per} · Con curso en ${d.perAnterior}: ${d.conCursoPrev.size} · Sin curso: ${d.sinCursoPrev.size}`,
+                  btnCls: "bg-violet-950/40 hover:bg-violet-900/60 border-violet-700/60 hover:border-violet-400/70",
+                  mainCls: "text-violet-200 group-hover:text-white",
+                  subCls: "text-violet-300/80",
+                  dlCls: "bg-violet-950/90 text-violet-200 border-violet-600/70 hover:bg-violet-700 hover:text-white",
+                })}
               </td>
             `;
           }).join("")}
@@ -1029,14 +1158,17 @@
             const escalar = desertoresNoInicArr[idx];
             return `
               <td class="py-2 px-2 text-center border-r border-slate-800/50">
-                <button type="button"
-                  data-cond="DESERTORES"
-                  data-per="${escaparHtml(per)}"
-                  class="btn-celda-ne-re-pa w-full rounded-lg py-2 px-2 bg-rose-950/45 hover:bg-rose-900/65 border border-rose-700/60 hover:border-rose-400/70 transition cursor-pointer group"
-                  title="PRIOR INTAKE (${perPrev}) menos RE y EGRESADOS de ${escaparHtml(per)} · Resta escalar: ${escalar}">
-                  <div class="text-sm font-bold text-rose-200 group-hover:text-white">${cant.toLocaleString()}</div>
-                  <div class="text-[10px] font-normal text-rose-300/80">calc ${escalar.toLocaleString()}</div>
-                </button>
+                ${renderTarjetaMatrizHtml({
+                  cond: "DESERTORES",
+                  per,
+                  titulo: cant.toLocaleString(),
+                  subtitulo: `calc ${escalar.toLocaleString()}`,
+                  titleAttr: `PRIOR INTAKE (${perPrev}) menos RE y EGRESADOS de ${per} · Resta escalar: ${escalar}`,
+                  btnCls: "bg-rose-950/45 hover:bg-rose-900/65 border-rose-700/60 hover:border-rose-400/70",
+                  mainCls: "text-rose-200 group-hover:text-white",
+                  subCls: "text-rose-300/80",
+                  dlCls: "bg-rose-950/90 text-rose-200 border-rose-600/70 hover:bg-rose-700 hover:text-white",
+                })}
               </td>
             `;
           }).join("")}
@@ -1064,14 +1196,17 @@
 
           return `
             <td class="py-2 px-2 text-center border-r border-slate-800/50">
-              <button type="button"
-                data-cond="${cond}"
-                data-per="${escaparHtml(per)}"
-                class="btn-celda-ne-re-pa w-full rounded-lg py-2 px-2 bg-slate-800/80 hover:bg-slate-700/90 border border-slate-700/80 hover:border-sky-500/60 transition cursor-pointer group"
-                title="Clic para ver detalle por mes_inicio_calc">
-                <div class="text-sm font-bold text-white group-hover:text-sky-300">${cantUnicos.toLocaleString()}</div>
-                <div class="text-[10px] text-slate-400">(${totalMeses.toLocaleString()} reg.)</div>
-              </button>
+              ${renderTarjetaMatrizHtml({
+                cond,
+                per,
+                titulo: cantUnicos.toLocaleString(),
+                subtitulo: `(${totalMeses.toLocaleString()} reg.)`,
+                titleAttr: "Clic para ver detalle por mes_inicio_calc",
+                btnCls: "bg-slate-800/80 hover:bg-slate-700/90 border-slate-700/80 hover:border-sky-500/60",
+                mainCls: "text-white group-hover:text-sky-300",
+                subCls: "text-slate-400",
+                dlCls: "bg-slate-900/90 text-slate-200 border-slate-600/80 hover:bg-sky-700 hover:text-white",
+              })}
             </td>
           `;
         }).join("");
@@ -1103,14 +1238,17 @@
             }
             return `
               <td class="py-2 px-2 text-center border-r border-slate-800/50">
-                <button type="button"
-                  data-cond="INTRA"
-                  data-per="${escaparHtml(per)}"
-                  class="btn-celda-ne-re-pa w-full rounded-lg py-2 px-2 bg-rose-950/40 hover:bg-rose-900/60 border border-rose-700/60 transition cursor-pointer group"
-                  title="Bajas en base (RE ∪ PA ∪ NE) en ${escaparHtml(per)} (clic para detalle)">
-                  <div class="text-sm font-bold text-rose-200 group-hover:text-white">${cantIntra.toLocaleString()}</div>
-                  <div class="text-[10px] text-rose-300/80">(${filasIntra.length.toLocaleString()} reg.)</div>
-                </button>
+                ${renderTarjetaMatrizHtml({
+                  cond: "INTRA",
+                  per,
+                  titulo: cantIntra.toLocaleString(),
+                  subtitulo: `(${filasIntra.length.toLocaleString()} reg.)`,
+                  titleAttr: `Bajas en base (RE ∪ PA ∪ NE) en ${per} (clic para detalle)`,
+                  btnCls: "bg-rose-950/40 hover:bg-rose-900/60 border-rose-700/60",
+                  mainCls: "text-rose-200 group-hover:text-white",
+                  subCls: "text-rose-300/80",
+                  dlCls: "bg-rose-950/90 text-rose-200 border-rose-600/70 hover:bg-rose-700 hover:text-white",
+                })}
               </td>
             `;
           }).join("")}
@@ -1133,14 +1271,17 @@
               const filasTe = teFilasPorPeriodo.get(per) || [];
               return `
                 <td class="py-2 px-2 text-center border-r border-slate-800/50">
-                  <button type="button"
-                    data-cond="TE"
-                    data-per="${escaparHtml(per)}"
-                    class="btn-celda-ne-re-pa w-full rounded-lg py-2 px-2 bg-emerald-950/40 hover:bg-emerald-900/60 border border-emerald-700/60 hover:border-emerald-400/70 transition cursor-pointer group"
-                    title="Ver alumnos únicos de TE en ${escaparHtml(per)} (${filasTe.length.toLocaleString()} reg.)">
-                    <div class="text-emerald-200 group-hover:text-white font-bold text-sm">${te.toLocaleString()}</div>
-                    <div class="text-[10px] text-emerald-300/80">(${filasTe.length.toLocaleString()} reg.)</div>
-                  </button>
+                  ${renderTarjetaMatrizHtml({
+                    cond: "TE",
+                    per,
+                    titulo: te.toLocaleString(),
+                    subtitulo: `(${filasTe.length.toLocaleString()} reg.)`,
+                    titleAttr: `Ver alumnos únicos de TE en ${per} (${filasTe.length.toLocaleString()} reg.)`,
+                    btnCls: "bg-emerald-950/40 hover:bg-emerald-900/60 border-emerald-700/60 hover:border-emerald-400/70",
+                    mainCls: "text-emerald-200 group-hover:text-white",
+                    subCls: "text-emerald-300/80",
+                    dlCls: "bg-emerald-950/90 text-emerald-200 border-emerald-600/70 hover:bg-emerald-700 hover:text-white",
+                  })}
                 </td>
               `;
             }).join("")}
@@ -1157,24 +1298,34 @@
         `<tbody>${filaPriorHtml}${filaEgresadosHtml}${filaDesertoresNoInicHtml}${filasNeRePaHtml}${filaIntraHtml}</tbody>` +
         filaTeHtml;
 
+      const obtenerFilasCeldaMatriz = (cond, per, perRef) => {
+        if (cond === "EGRESADOS") return egresadosPorPeriodoCorrido.get(per) || [];
+        if (cond === "INTRA") return intraFilasPorPeriodo.get(per) || [];
+        if (cond === "TE") return teFilasPorPeriodo.get(per) || [];
+        if (cond === "PRIOR_INTAKE") return teFilasPorPeriodo.get(perRef) || [];
+        if (cond === "DESERTORES") return desertoresFilasPorPeriodo.get(per) || [];
+        return celdasMap.get(`${cond}__${per}`) || [];
+      };
+
       tabla.querySelectorAll(".btn-celda-ne-re-pa").forEach(btn => {
         btn.addEventListener("click", () => {
           const cond = btn.getAttribute("data-cond");
           const per = btn.getAttribute("data-per");
           const perRef = btn.getAttribute("data-per-ref");
-          const filasCelda = cond === "EGRESADOS"
-            ? (egresadosPorPeriodoCorrido.get(per) || [])
-            : cond === "INTRA"
-            ? (intraFilasPorPeriodo.get(per) || [])
-            : cond === "TE"
-            ? (teFilasPorPeriodo.get(per) || [])
-            : cond === "PRIOR_INTAKE"
-            ? (teFilasPorPeriodo.get(perRef) || [])
-            : cond === "DESERTORES"
-            ? (desertoresFilasPorPeriodo.get(per) || [])
-            : (celdasMap.get(`${cond}__${per}`) || []);
+          const filasCelda = obtenerFilasCeldaMatriz(cond, per, perRef);
           const filasFuera = cond === "INTRA" ? (intraFueraBasePorPeriodo.get(per) || []) : [];
           abrirDetalleCeldaNeRePa(cond, per, filasCelda, cursosPorPeriodoMap, filasFuera, perRef);
+        });
+      });
+
+      tabla.querySelectorAll(".btn-dl-excel-celda").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const cond = btn.getAttribute("data-dl-cond");
+          const per = btn.getAttribute("data-dl-per");
+          const perRef = btn.getAttribute("data-dl-per-ref");
+          const filasCelda = obtenerFilasCeldaMatriz(cond, per, perRef);
+          descargarExcelCeldaMatriz(cond, per, filasCelda, perRef);
         });
       });
     }
