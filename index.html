@@ -82,7 +82,7 @@
               <span class="text-slate-200 font-medium">PRIOR INTAKE</span> = arrastre anterior ·
               <span class="text-slate-200 font-medium">DESERTORES / NO INICIADO</span> = PRIOR INTAKE − RE − EGRESADOS ·
               <span class="text-slate-200 font-medium">INTRA</span> = bajas en base (RE ∪ PA ∪ NE) ·
-              <span class="text-slate-200 font-medium">TE</span> = (NE + RE + PA) − EGRESADOS − INTRA.
+              <span class="text-slate-200 font-medium">TE</span> = (NE + RE + PA) − INTRA.
             </p>
           </div>
           <div class="flex flex-wrap items-center gap-3">
@@ -654,7 +654,7 @@
 
         const priorIntake = idx === 0 ? 0 : prevTe;
         const desertoresNoInic = idx === 0 ? 0 : (priorIntake - re - eg);
-        const te = (ne + re + pa) - eg - intra;
+        const te = (ne + re + pa) - intra;
 
         priorIntakeArr.push(priorIntake);
         desertoresNoInicArr.push(desertoresNoInic);
@@ -853,7 +853,7 @@
           <tr>
             <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800">
               <span class="text-emerald-300 font-bold">TE</span>
-              <span class="block text-[10px] font-normal text-slate-400">(NE+RE+PA−EG−INTRA)</span>
+              <span class="block text-[10px] font-normal text-slate-400">(NE+RE+PA−INTRA)</span>
             </td>
             ${periodos24_26.map((_, idx) => {
               const te = teArr[idx];
