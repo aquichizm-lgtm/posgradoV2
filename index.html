@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -521,7 +520,7 @@
       ]);
       const periodos24_26 = [...periodosSet].sort(cmpPeriodo);
 
-      const condiciones = ["NE", "RE", "PA"];
+      const condiciones = ["RE", "PA", "NE"];
       const celdasMap = new Map();
       const totalPorCondicionAlumnos = new Map();
       const todosAlumnosEgresados = new Set();
@@ -547,7 +546,6 @@
         });
       });
 
-      // Cálculo por periodo: PRIOR INTAKE, DESERTORES / NO INICIADO, NE, RE, PA, EGRESADOS, TE
       const priorIntakeArr = [];
       const desertoresNoInicArr = [];
       const teArr = [];
@@ -641,7 +639,39 @@
         </tr>
       `;
 
-      // Fila 2: DESERTORES / NO INICIADO
+      // Fila 2: EGRESADOS (+1P) — sin recuadro, estilo limpio (con clic al modal)
+      const filaEgresadosHtml = `
+        <tr class="border-b border-slate-800/70 hover:bg-slate-900/40">
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
+            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs bg-violet-950 text-violet-300 border-violet-700/60">EGRESADOS (+1P)</span>
+          </td>
+          ${periodos24_26.map((per, idx) => {
+            const filasEg = egresadosPorPeriodoCorrido.get(per) || [];
+            const cantEg = egresadosArr[idx];
+            if (cantEg === 0) {
+              return `<td class="py-3 px-3 text-center text-slate-600 border-r border-slate-800/50">—</td>`;
+            }
+            return `
+              <td class="py-3 px-3 text-center border-r border-slate-800/50">
+                <button type="button"
+                  data-cond="EGRESADOS"
+                  data-per="${per}"
+                  class="btn-celda-ne-re-pa w-full py-1 px-1 text-center cursor-pointer group hover:underline"
+                  title="Egresados desplazados +1 periodo hacia ${per} (clic para detalle)">
+                  <div class="text-sm font-bold text-violet-200 group-hover:text-white">${cantEg.toLocaleString()}</div>
+                  <div class="text-[10px] font-normal text-slate-400">(${filasEg.length.toLocaleString()} reg.)</div>
+                </button>
+              </td>
+            `;
+          }).join("")}
+          <td class="py-3 px-3.5 text-center font-bold text-violet-200 bg-slate-900/90">
+            <div>${todosAlumnosEgresados.size.toLocaleString()}</div>
+            <div class="text-[10px] font-normal text-slate-400">(${totalEgresadosRegs.toLocaleString()} reg.)</div>
+          </td>
+        </tr>
+      `;
+
+      // Fila 3: DESERTORES / NO INICIADO
       const filaDesertoresNoInicHtml = `
         <tr class="border-b border-slate-800/70 bg-rose-950/15">
           <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
@@ -655,7 +685,7 @@
         </tr>
       `;
 
-      // Filas NE, RE, PA
+      // Filas 4, 5, 6: RE -> PA -> NE
       const badgeCondCls = {
         NE: "bg-emerald-950 text-emerald-300 border-emerald-700/60",
         RE: "bg-amber-950 text-amber-300 border-amber-700/60",
@@ -702,38 +732,6 @@
         `;
       }).join("");
 
-      // Fila EGRESADOS (desplazados +1 periodo)
-      const filaEgresadosHtml = `
-        <tr class="border-b border-slate-800/70 hover:bg-slate-900/40">
-          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
-            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs bg-violet-950 text-violet-300 border-violet-700/60">EGRESADOS (+1P)</span>
-          </td>
-          ${periodos24_26.map((per, idx) => {
-            const filasEg = egresadosPorPeriodoCorrido.get(per) || [];
-            const cantEg = egresadosArr[idx];
-            if (cantEg === 0) {
-              return `<td class="py-3 px-3 text-center text-slate-600 border-r border-slate-800/50">—</td>`;
-            }
-            return `
-              <td class="py-2 px-2 text-center border-r border-slate-800/50">
-                <button type="button"
-                  data-cond="EGRESADOS"
-                  data-per="${per}"
-                  class="btn-celda-ne-re-pa w-full rounded-lg py-2 px-2 bg-violet-950/50 hover:bg-violet-900/60 border border-violet-700/60 transition cursor-pointer group"
-                  title="Egresados desplazados +1 periodo hacia ${per}">
-                  <div class="text-sm font-bold text-violet-200 group-hover:text-white">${cantEg.toLocaleString()}</div>
-                  <div class="text-[10px] text-violet-300/80">(${filasEg.length.toLocaleString()} reg.)</div>
-                </button>
-              </td>
-            `;
-          }).join("")}
-          <td class="py-3 px-3.5 text-center font-bold text-violet-200 bg-slate-900/90">
-            <div>${todosAlumnosEgresados.size.toLocaleString()}</div>
-            <div class="text-[10px] font-normal text-slate-400">(${totalEgresadosRegs.toLocaleString()} reg.)</div>
-          </td>
-        </tr>
-      `;
-
       // Fila final TE: (NE + RE + PA) - EGRESADOS - INTRA
       const filaTeHtml = `
         <tfoot class="bg-slate-950/90 border-t border-slate-700 font-semibold text-slate-200">
@@ -762,7 +760,7 @@
 
       tabla.innerHTML =
         theadHtml +
-        `<tbody>${filaPriorHtml}${filaDesertoresNoInicHtml}${filasNeRePaHtml}${filaEgresadosHtml}</tbody>` +
+        `<tbody>${filaPriorHtml}${filaEgresadosHtml}${filaDesertoresNoInicHtml}${filasNeRePaHtml}</tbody>` +
         filaTeHtml;
 
       tabla.querySelectorAll(".btn-celda-ne-re-pa").forEach(btn => {
