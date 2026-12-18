@@ -110,7 +110,7 @@
 
   </div>
 
-  <!-- Modal de detalle de cursos / celda NE-RE-PA / EGRESADOS / INTRA -->
+  <!-- Modal de detalle de cursos / celda NE-RE-PA / EGRESADOS / INTRA / TE -->
   <div id="modalCursos" class="fixed inset-0 bg-black/70 hidden items-center justify-center p-4 z-50">
     <div class="bg-slate-900 border border-slate-700 rounded-xl max-w-3xl w-full p-5 space-y-3">
       <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
@@ -124,6 +124,12 @@
   <script>
     let baseData = [];
     let gruposData = [];
+
+    // Contexto auxiliar para el modal de TE
+    let ctxMatrizTe = {
+      celdasMap: new Map(),
+      intraPorPeriodo: new Map(),
+    };
 
     const limpiarTexto = (v) => String(v ?? "").trim();
     const escaparHtml = (v) => String(v ?? "")
@@ -224,7 +230,6 @@
       return normalizarEstadoTexto(r.estado_mat ?? r.estado);
     };
 
-    // Fuente única de estado del periodo: estado_periodo_calc
     const esFilaBajaIntraciclo = (r) => {
       const estPer = normalizarEstadoTexto(r?.estado_periodo_calc);
       return (
@@ -412,6 +417,39 @@
         `;
       }
 
+      let extraTeHtml = "";
+      if (condicion === "TE") {
+        const intraSet = ctxMatrizTe.intraPorPeriodo.get(periodo) || new Set();
+        const neSet = new Set((ctxMatrizTe.celdasMap.get(`NE__${periodo}`) || []).map(r => limpiarTexto(r.cod_alumno)));
+        const reSet = new Set((ctxMatrizTe.celdasMap.get(`RE__${periodo}`) || []).map(r => limpiarTexto(r.cod_alumno)));
+        const paSet = new Set((ctxMatrizTe.celdasMap.get(`PA__${periodo}`) || []).map(r => limpiarTexto(r.cod_alumno)));
+
+        extraTeHtml = `
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pb-2">
+            <div class="bg-emerald-950/50 border border-emerald-700/60 rounded-lg p-2.5">
+              <div class="text-[11px] text-emerald-300">NE en base</div>
+              <div class="text-sm font-bold text-white mt-0.5">${neSet.size.toLocaleString()}</div>
+            </div>
+            <div class="bg-amber-950/50 border border-amber-700/60 rounded-lg p-2.5">
+              <div class="text-[11px] text-amber-300">RE en base</div>
+              <div class="text-sm font-bold text-white mt-0.5">${reSet.size.toLocaleString()}</div>
+            </div>
+            <div class="bg-sky-950/50 border border-sky-700/60 rounded-lg p-2.5">
+              <div class="text-[11px] text-sky-300">PA en base</div>
+              <div class="text-sm font-bold text-white mt-0.5">${paSet.size.toLocaleString()}</div>
+            </div>
+            <div class="bg-rose-950/50 border border-rose-700/60 rounded-lg p-2.5">
+              <div class="text-[11px] text-rose-300">Excluidos INTRA</div>
+              <div class="text-sm font-bold text-white mt-0.5">${intraSet.size.toLocaleString()}</div>
+            </div>
+          </div>
+          <div class="pb-2">
+            <input id="filtroAlumnosModal" type="text" placeholder="Buscar código de alumno o mes_inicio_calc en TE..."
+              class="w-full bg-slate-950 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5" />
+          </div>
+        `;
+      }
+
       let extraFueraBaseHtml = "";
       if (condicion === "INTRA" && filasFueraBase.length > 0) {
         const porAlumFuera = new Map();
@@ -491,7 +529,7 @@
         const listaCodigos = [...item.alumnosUnicos].sort().join(", ");
 
         return `
-          <div class="bg-slate-800/80 border border-slate-700/80 rounded-lg p-3 space-y-1.5">
+          <div data-alumno-item="${escaparHtml(`${item.mes} ${listaCodigos}`)}" class="bg-slate-800/80 border border-slate-700/80 rounded-lg p-3 space-y-1.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="font-semibold text-white text-sm">
                 ${condicion === "EGRESADOS" ? "periodo_egreso_calc origen" : "mes_inicio_calc"}: <span class="text-sky-300">${escaparHtml(item.mes)}</span>
@@ -533,7 +571,7 @@
 
       mostrarModal(
         `Detalle ${condicion} · Periodo ${periodo}`,
-        encabezadoResumen + extraEgresadosHtml + extraFueraBaseHtml + (filasHtml || `<div class="text-xs text-slate-400">Sin registros en este corte.</div>`)
+        encabezadoResumen + extraEgresadosHtml + extraTeHtml + extraFueraBaseHtml + (filasHtml || `<div class="text-xs text-slate-400">Sin registros en este corte.</div>`)
       );
     }
 
@@ -654,6 +692,22 @@
         });
       });
 
+      // TE por periodo: alumnos en base (RE U PA U NE) sin baja INTRA
+      const teFilasPorPeriodo = new Map();
+      const teAlumnosPorPeriodo = new Map();
+      periodos24_26.forEach(per => {
+        const baseSet = basePorPeriodo.get(per) || new Set();
+        const intraSet = intraPorPeriodo.get(per) || new Set();
+        const teSet = new Set([...baseSet].filter(a => !intraSet.has(a)));
+        teAlumnosPorPeriodo.set(per, teSet);
+
+        const filasPer = filasCond.filter(r => obtenerPeriodoFila(r) === per);
+        const filasTe = filasPer.filter(r => teSet.has(limpiarTexto(r.cod_alumno)));
+        teFilasPorPeriodo.set(per, filasTe);
+      });
+
+      ctxMatrizTe = { celdasMap, intraPorPeriodo };
+
       const priorIntakeArr = [];
       const desertoresNoInicArr = [];
       const teArr = [];
@@ -678,7 +732,7 @@
 
         const priorIntake = idx === 0 ? 0 : prevTe;
         const desertoresNoInic = idx === 0 ? 0 : (priorIntake - re - eg);
-        const te = (ne + re + pa) - intra;
+        const te = (teAlumnosPorPeriodo.get(per) || new Set()).size;
 
         priorIntakeArr.push(priorIntake);
         desertoresNoInicArr.push(desertoresNoInic);
@@ -692,6 +746,7 @@
       const sumaDesertoresNoInic = desertoresNoInicArr.reduce((a, b) => a + b, 0);
       const sumaTe = teArr.reduce((a, b) => a + b, 0);
       const totalIntraRegs = [...intraFilasPorPeriodo.values()].reduce((acc, a) => acc + a.length, 0);
+      const totalTeRegs = [...teFilasPorPeriodo.values()].reduce((acc, a) => acc + a.length, 0);
 
       kpiWrap.innerHTML = `
         <span class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-xs text-slate-200">
@@ -889,16 +944,25 @@
               <span class="text-emerald-300 font-bold">TE</span>
               <span class="block text-[10px] font-normal text-slate-400">(NE+RE+PA−INTRA)</span>
             </td>
-            ${periodos24_26.map((_, idx) => {
+            ${periodos24_26.map((per, idx) => {
               const te = teArr[idx];
+              const filasTe = teFilasPorPeriodo.get(per) || [];
               return `
-                <td class="py-3 px-3 text-center border-r border-slate-800/50">
-                  <div class="text-emerald-300 font-bold text-sm">${te.toLocaleString()}</div>
+                <td class="py-2 px-2 text-center border-r border-slate-800/50">
+                  <button type="button"
+                    data-cond="TE"
+                    data-per="${escaparHtml(per)}"
+                    class="btn-celda-ne-re-pa w-full rounded-lg py-2 px-2 bg-emerald-950/40 hover:bg-emerald-900/60 border border-emerald-700/60 hover:border-emerald-400/70 transition cursor-pointer group"
+                    title="Ver alumnos únicos de TE en ${escaparHtml(per)} (${filasTe.length.toLocaleString()} reg.)">
+                    <div class="text-emerald-200 group-hover:text-white font-bold text-sm">${te.toLocaleString()}</div>
+                    <div class="text-[10px] text-emerald-300/80">(${filasTe.length.toLocaleString()} reg.)</div>
+                  </button>
                 </td>
               `;
             }).join("")}
             <td class="py-3 px-3.5 text-center bg-slate-900 text-emerald-300 font-bold">
               <div>${sumaTe.toLocaleString()}</div>
+              <div class="text-[10px] font-normal text-slate-400">(${totalTeRegs.toLocaleString()} reg.)</div>
             </td>
           </tr>
         </tfoot>
@@ -917,6 +981,8 @@
             ? (egresadosPorPeriodoCorrido.get(per) || [])
             : cond === "INTRA"
             ? (intraFilasPorPeriodo.get(per) || [])
+            : cond === "TE"
+            ? (teFilasPorPeriodo.get(per) || [])
             : (celdasMap.get(`${cond}__${per}`) || []);
           const filasFuera = cond === "INTRA" ? (intraFueraBasePorPeriodo.get(per) || []) : [];
           abrirDetalleCeldaNeRePa(cond, per, filasCelda, cursosPorPeriodoMap, filasFuera);
