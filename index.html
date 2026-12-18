@@ -141,15 +141,15 @@
       return m ? parseInt(m[1], 10) : null;
     };
 
-    // Prioriza mes_inicio_calc_curso / mes_inicio_calc sobre mes_inicio crudo
+    // Usa mes_inicio_calc ya materializado por Python; respalda en mes_inicio_calc_curso / mes_inicio
     const obtenerMesInicioCalc = (r) => {
-      const v = String(r.mes_inicio_calc_curso ?? r.mes_inicio_calc ?? r.mes_inicio ?? "").trim();
+      const v = String(r.mes_inicio_calc ?? r.mes_inicio_calc_curso ?? r.mes_inicio ?? "").trim();
       return (!v || v.toLowerCase() === "nan" || v.toLowerCase() === "none" || v.toLowerCase() === "null")
         ? "SIN_MES_INICIO"
         : v;
     };
 
-    // Prioriza cod_periodo_calc sobre cod_periodo_sigu
+    // Usa cod_periodo_calc derivado desde mes_inicio_calc; respalda en cod_periodo_sigu
     const obtenerPeriodoFila = (r) => String(r.cod_periodo_calc || r.cod_periodo_sigu || "").trim();
 
     // Prioriza estado_calc (incluye ABANDONO y CONVALIDANTE)
