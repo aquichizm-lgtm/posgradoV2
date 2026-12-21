@@ -143,6 +143,8 @@
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
 
+    const tienePromedioValido = (v) => v !== undefined && v !== null && String(v).trim() !== "" && String(v).trim() !== "—";
+
     const ordenPeriodo = (p) => {
       const s = limpiarTexto(p);
       const m = s.match(/^(\d{4})(1U|2U|3U|0U)?$/);
@@ -297,6 +299,9 @@
           prev.seccion = fusionarSecciones(prev.seccion, item.seccion);
           if (prev.alumnos === "—" && item.alumnos !== "—") prev.alumnos = item.alumnos;
           if (!prev.estadoCurso && item.estadoCurso) prev.estadoCurso = item.estadoCurso;
+          if (!tienePromedioValido(prev.promedio) && tienePromedioValido(item.promedio)) {
+            prev.promedio = item.promedio;
+          }
         }
       };
 
@@ -308,13 +313,14 @@
         const codCurso = limpiarTexto(c.Cod_Curso ?? c.cod_curso).toUpperCase();
         if (!alum || !per || !codCurso) return;
 
+        const promRaw = c.promedio_curso ?? c.Promedio_Curso ?? c.promedio ?? c.nota_final;
         agregar(alum, per, grado, carrera, {
           cod_curso: codCurso,
           nombre_curso: limpiarTexto(c.Nombre_Curso ?? c.nombre_curso ?? codCurso),
           seccion: normalizarSeccion(c.seccion ?? ""),
           ciclo: c.Ciclo_Curso ?? c.ciclo_curso ?? "—",
           alumnos: c.Alumnos_En_Curso ?? c.alumnos_en_curso ?? "—",
-          promedio: "—",
+          promedio: tienePromedioValido(promRaw) ? promRaw : "—",
           mesInicioCalc: limpiarTexto(c.mes_inicio_calc ?? "SIN_MES_INICIO") || "SIN_MES_INICIO",
           estadoCalc: normalizarEstadoTexto(c.Estado_Periodo ?? c.estado_calc) || "MATRICULADO",
           estadoCurso: limpiarTexto(c.Estado_Curso ?? ""),
@@ -335,7 +341,8 @@
         const prev = indexCursosAlumnoPeriodo.get(key)?.get(codCurso);
 
         const secBase = normalizarSeccion(r.seccion);
-        const promBase = r.promedio_curso ?? "—";
+        const promRaw = r.promedio_curso ?? r.Promedio_Curso ?? r.promedio ?? r.nota_final;
+        const promBase = tienePromedioValido(promRaw) ? promRaw : "—";
         const mesBase = obtenerMesInicioCalc(r);
         const estBase = obtenerEstadoCalc(r) || "MATRICULADO";
         const valNum = Number(r.es_valido_calculo);
@@ -347,7 +354,7 @@
           seccion: fusionarSecciones(prev?.seccion, secBase),
           ciclo: r.ciclo_curso ?? prev?.ciclo ?? "—",
           alumnos: r.alumnos_en_curso ?? prev?.alumnos ?? "—",
-          promedio: promBase !== "—" ? promBase : (prev?.promedio ?? "—"),
+          promedio: tienePromedioValido(promBase) ? promBase : (prev?.promedio ?? "—"),
           mesInicioCalc: mesBase !== "SIN_MES_INICIO" ? mesBase : (prev?.mesInicioCalc ?? "SIN_MES_INICIO"),
           estadoCalc: estBase || prev?.estadoCalc || "MATRICULADO",
           estadoCurso: prev?.estadoCurso || (esValidoBase ? "VALIDO_EN_GRUPO" : "NO_VALIDO"),
@@ -1023,6 +1030,9 @@
         ? cursosNivelArr.map(item => {
             const cCod = limpiarTexto(item.cod_curso).toUpperCase();
             const loCurso = setAlumCursos.has(cCod);
+            const promHtml = (loCurso && tienePromedioValido(item.promedio))
+              ? `<span class="mr-2 px-1.5 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 font-semibold">Prom: ${escaparHtml(item.promedio)}</span>`
+              : "";
             return `<div class="flex flex-wrap items-center justify-between gap-2 bg-slate-800/80 border ${loCurso ? "border-emerald-600/70" : "border-slate-700/70"} rounded-lg px-3 py-2">
               <div class="flex flex-wrap items-center gap-2 text-xs">
                 <span class="font-semibold ${loCurso ? "text-emerald-300" : "text-slate-100"}">${loCurso ? "✓ " : ""}${escaparHtml(cCod)}</span>
@@ -1030,7 +1040,10 @@
                 <span class="text-slate-300">Sección: <span class="text-slate-100 font-medium">${escaparHtml(item.seccion || "—")}</span></span>
                 <span class="text-slate-400">Ciclo ${escaparHtml(item.ciclo ?? niv)}</span>
               </div>
-              <div class="text-xs text-slate-300">${escaparHtml(item.alumnos ?? "—")} al.</div>
+              <div class="text-xs text-slate-300 text-right">
+                ${promHtml}
+                <span>${escaparHtml(item.alumnos ?? "—")} al.</span>
+              </div>
             </div>`;
           }).join("")
         : `<div class="text-xs text-slate-400">Sin cursos registrados en este nivel.</div>`;
@@ -1077,6 +1090,7 @@
       const etiquetaPasoPorPeriodo = new Map();
       const cursosAlumnoPorGrupoNivel = new Map();
       const seccionesAlumnoPorGrupoNivelCurso = new Map();
+      const promediosAlumnoPorGrupoNivelCurso = new Map();
 
       rows.forEach(r => {
         const gKey = limpiarTexto(r.grupo_inicio_actual), nKey = Number(r.nivel_grupo || 0), cKey = limpiarTexto(r.cod_curso).toUpperCase();
@@ -1092,6 +1106,10 @@
         if (sec && cKey) {
           const secKey = `${gKey}__${nKey}__${cKey}`;
           seccionesAlumnoPorGrupoNivelCurso.set(secKey, fusionarSecciones(seccionesAlumnoPorGrupoNivelCurso.get(secKey), sec));
+        }
+        const promVal = r.promedio_curso ?? r.Promedio_Curso ?? r.promedio ?? r.nota_final;
+        if (cKey && tienePromedioValido(promVal)) {
+          promediosAlumnoPorGrupoNivelCurso.set(`${gKey}__${nKey}__${cKey}`, promVal);
         }
       });
 
@@ -1143,8 +1161,9 @@
             if (!item.cod_curso) return;
             const cCod = limpiarTexto(item.cod_curso).toUpperCase();
             const secFinal = fusionarSecciones(seccionesAlumnoPorGrupoNivelCurso.get(`${gid}__${niv}__${cCod}`) || "", normalizarSeccion(item.seccion));
+            const promFinal = promediosAlumnoPorGrupoNivelCurso.get(`${gid}__${niv}__${cCod}`) ?? "—";
             if (!cursosNivelMap.has(cCod)) {
-              cursosNivelMap.set(cCod, { cod_curso: cCod, seccion: secFinal, ciclo: item.ciclo_curso ?? niv, alumnos: item.alumnos_en_curso ?? "—" });
+              cursosNivelMap.set(cCod, { cod_curso: cCod, seccion: secFinal, ciclo: item.ciclo_curso ?? niv, alumnos: item.alumnos_en_curso ?? "—", promedio: promFinal });
             }
           });
 
@@ -1155,6 +1174,7 @@
                 seccion: seccionesAlumnoPorGrupoNivelCurso.get(`${gid}__${niv}__${cCod}`) || "",
                 ciclo: niv,
                 alumnos: "—",
+                promedio: promediosAlumnoPorGrupoNivelCurso.get(`${gid}__${niv}__${cCod}`) ?? "—",
               });
             }
           });
@@ -1167,10 +1187,13 @@
 
           const cursosChipsHtml = cursosNivelArr.slice(0, 6).map(c => {
             const loCurso = setAlumCursos.has(c.cod_curso);
+            const promTag = (loCurso && tienePromedioValido(c.promedio))
+              ? ` · ${escaparHtml(c.promedio)}`
+              : "";
             return `
               <div class="flex items-center justify-between gap-1 text-[10px] px-1.5 py-0.5 rounded ${loCurso ? "bg-emerald-950/80 text-emerald-200 border border-emerald-700/60" : "bg-slate-900/90 text-slate-400 border border-slate-800"}">
                 <span class="font-semibold truncate">${loCurso ? "✓ " : ""}${escaparHtml(c.cod_curso)}</span>
-                <span class="shrink-0 text-[9px]">${loCurso ? "Alum" : "Grp"}</span>
+                <span class="shrink-0 text-[9px]">${loCurso ? `Alum${promTag}` : "Grp"}</span>
               </div>
             `;
           }).join("");
@@ -1227,11 +1250,14 @@
           const estadoBadge = c.esValido
             ? `<span class="text-emerald-300 font-medium">${escaparHtml(c.estadoCalc)}</span>`
             : `<span class="text-amber-300 font-medium">${escaparHtml(c.estadoCurso || "RUIDO")}</span>`;
+          const promBadge = tienePromedioValido(c.promedio)
+            ? `<span class="text-sky-300 font-semibold">P: ${escaparHtml(c.promedio)}</span> · `
+            : "";
           return `
             <div class="bg-slate-900/80 border border-slate-800/90 rounded px-2 py-1 space-y-0.5">
               <div class="flex items-center justify-between gap-1 text-[11px]">
                 <span class="font-semibold text-white truncate" title="${escaparHtml(c.nombre_curso)}">• ${escaparHtml(c.cod_curso)}</span>
-                <span class="text-[10px] text-slate-400 shrink-0">C${escaparHtml(c.ciclo)} · ${escaparHtml(c.alumnos)} al.</span>
+                <span class="text-[10px] text-slate-400 shrink-0">${promBadge}C${escaparHtml(c.ciclo)} · ${escaparHtml(c.alumnos)} al.</span>
               </div>
               <div class="flex items-center justify-between gap-1 text-[10px]">
                 <span class="text-slate-400 truncate">${escaparHtml(c.nombre_curso !== c.cod_curso ? c.nombre_curso : (c.seccion || "Sin sec."))}</span>
@@ -1294,7 +1320,7 @@
                   </div>
                   <div class="text-xs text-slate-300 text-right">
                     <span>${escaparHtml(c.alumnos)} al.</span>
-                    ${c.promedio !== "—" ? `<span class="ml-2 text-slate-400">Prom: ${escaparHtml(c.promedio)}</span>` : ""}
+                    ${tienePromedioValido(c.promedio) ? `<span class="ml-2 px-1.5 py-0.5 rounded bg-sky-950/80 text-sky-300 border border-sky-700/60 font-semibold">Prom: ${escaparHtml(c.promedio)}</span>` : ""}
                   </div>
                 </div>
               `).join("")
