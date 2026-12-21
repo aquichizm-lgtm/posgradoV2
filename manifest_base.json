@@ -12,5 +12,11 @@
   ],
   "grupos_inicio": [
     "grupos_inicio.json"
+  ],
+  "cursos_trayectoria": [
+    "cursos_trayectoria_part1.json",
+    "cursos_trayectoria_part2.json",
+    "cursos_trayectoria_part3.json",
+    "cursos_trayectoria_part4.json"
   ]
 }
