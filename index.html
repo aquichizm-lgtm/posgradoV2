@@ -485,7 +485,16 @@
       subCls,
       dlCls,
       sinXls = false,
+      sinRecuadro = false,
     }) {
+      if (sinRecuadro) {
+        return `
+          <div class="w-full py-2 px-2 text-center" title="${escaparHtml(titleAttr)}">
+            <span class="text-sm font-bold ${mainCls}">${escaparHtml(titulo)}</span>
+          </div>
+        `;
+      }
+
       const btnXlsHtml = sinXls ? "" : `
         <button type="button"
           data-dl-cond="${escaparHtml(cond)}"
@@ -1211,7 +1220,6 @@
                   per,
                   perRef: perPrev,
                   titulo: val.toLocaleString(),
-                  subtitulo: `TE ${perPrev}`,
                   titleAttr: `Ver alumnos de PRIOR INTAKE en ${per} (TE de ${perPrev} · ${filasPrevTe.length.toLocaleString()} reg.)`,
                   btnCls: "bg-indigo-950/45 hover:bg-indigo-900/65 border-indigo-700/60 hover:border-indigo-400/70",
                   mainCls: "text-indigo-200 group-hover:text-white",
@@ -1242,7 +1250,6 @@
                   cond: "EGRESADOS",
                   per,
                   titulo: cantEg.toLocaleString(),
-                  subtitulo: `prev ${d.conCursoPrev.size} · sin ${d.sinCursoPrev.size}`,
                   titleAttr: `Egresados desplazados +1 periodo hacia ${per} · Con curso en ${d.perAnterior}: ${d.conCursoPrev.size} · Sin curso: ${d.sinCursoPrev.size}`,
                   btnCls: "bg-rose-950/45 hover:bg-rose-900/65 border-rose-700/60 hover:border-rose-400/70",
                   mainCls: "text-rose-200 group-hover:text-white",
@@ -1413,7 +1420,6 @@
         {
           label: "Graduates % (-)",
           textCls: "text-slate-200",
-          btnCls: "bg-slate-900/85 border-slate-700/70",
           mainCls: "text-slate-100",
           vals: graduatesPctArr,
           tip: "Egresados (+1P) / PRIOR INTAKE",
@@ -1421,7 +1427,6 @@
         {
           label: "Gross attrition % (-)",
           textCls: "text-rose-300",
-          btnCls: "bg-rose-950/30 border-rose-800/60",
           mainCls: "text-rose-200",
           vals: grossAttritionPctArr,
           tip: "(DESERTORES / PRIOR INTAKE) + (INTRA / Peak Enrollment)",
@@ -1429,7 +1434,6 @@
         {
           label: "Positive attrition % (+)",
           textCls: "text-sky-300",
-          btnCls: "bg-sky-950/30 border-sky-800/60",
           mainCls: "text-sky-200",
           vals: positiveAttritionPctArr,
           tip: "PA / PRIOR INTAKE",
@@ -1437,7 +1441,6 @@
         {
           label: "Net attrition % (-)",
           textCls: "text-amber-300",
-          btnCls: "bg-amber-950/30 border-amber-800/60",
           mainCls: "text-amber-200",
           vals: netAttritionPctArr,
           tip: "((PA + DESERTORES) / PRIOR INTAKE) + (INTRA / Peak Enrollment)",
@@ -1456,11 +1459,12 @@
                 per,
                 titulo: fmtPct(rDef.vals[idx]),
                 titleAttr: `${rDef.label} · ${per}: ${rDef.tip}`,
-                btnCls: rDef.btnCls,
+                btnCls: "",
                 mainCls: rDef.mainCls,
                 subCls: "",
                 dlCls: "",
                 sinXls: true,
+                sinRecuadro: true,
               })}
             </td>
           `).join("")}
