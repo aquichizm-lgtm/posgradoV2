@@ -23,7 +23,7 @@
       <div class="flex flex-wrap items-center gap-3">
         <div>
           <h1 class="text-base md:text-lg font-semibold text-slate-100">Matriz NE · RE · PA / Egresados por Periodo (2024–2026)</h1>
-          <p class="text-xs text-slate-400">Alumnos únicos · Exportación XLS de cantidades, padrón por celda y data en filas (calc / sigu)</p>
+          <p class="text-xs text-slate-400">Alumnos únicos · Exportación XLS de cantidades, padrón por celda y data en filas (calc / sigu, incl. 20271U)</p>
         </div>
       </div>
       <div>
@@ -65,7 +65,7 @@
             </button>
             <button id="btnDescargarDataCompletaXls" type="button"
               class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-700 hover:bg-sky-600 text-white border border-sky-500/60 transition cursor-pointer"
-              title="Descargar Excel con periodos y meses de inicio (calc y sigu) en filas">
+              title="Descargar Excel con periodos y meses de inicio (calc y sigu, incl. 20271U) en filas">
               Descargar data completa (XLS)
             </button>
             <div id="resumenKpisMatriz" class="flex flex-wrap items-center gap-2"></div>
@@ -406,7 +406,7 @@
         return;
       }
 
-      const periodoSet = new Set(periodos);
+      const periodosExportSet = new Set([...periodos, "20271U"]);
 
       const obtenerPeriodoSiguSeguro = (r, perCalc) => {
         const raw = limpiarTexto(r.cod_periodo_sigu || r.periodo_sigu || "").toUpperCase();
@@ -439,7 +439,7 @@
         if (!cod) return;
 
         const perCalc = obtenerPeriodoFila(r);
-        if (!perCalc || !periodoSet.has(perCalc)) return;
+        if (!perCalc || !periodosExportSet.has(perCalc)) return;
 
         const perSigu = obtenerPeriodoSiguSeguro(r, perCalc);
 
@@ -470,7 +470,7 @@
       const fGrado = limpiarTexto(document.getElementById("filtroGradoMatriz")?.value || "Todos");
       const fCarrera = limpiarTexto(document.getElementById("filtroCarreraMatriz")?.value || "Todas");
       const tagFiltro = (fGrado !== "__ALL__" || fCarrera !== "__ALL__") ? "_filtrado" : "";
-      XLSX.writeFile(wb, `Data_Alumnos_Matriz_2024_2026${tagFiltro}.xlsx`);
+      XLSX.writeFile(wb, `Data_Alumnos_Matriz_2024_20271U${tagFiltro}.xlsx`);
     }
 
     function renderTarjetaMatrizHtml({
