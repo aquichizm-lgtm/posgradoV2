@@ -300,7 +300,6 @@
         }
       };
 
-      // 1) Cursos consolidados desde Python (cursos_trayectoria*.json)
       cursosData.forEach(c => {
         const alum = limpiarTexto(c.Base_Cod_Alumno ?? c.cod_alumno);
         const per = limpiarTexto(c.Mat_Periodo ?? c.cod_periodo_calc).toUpperCase();
@@ -324,7 +323,6 @@
         });
       });
 
-      // 2) Respaldo / enriquecimiento con base_actualizada
       baseData.forEach(r => {
         const alum = limpiarTexto(r.cod_alumno);
         const per = obtenerPeriodoFila(r);
@@ -468,24 +466,6 @@
         }
       });
       return mapa;
-    }
-
-    function calcularDesgloseEgresadosPeriodo(periodoMostrado, filasEgresados, cursosPorPeriodoMap) {
-      const perAnterior = correrPeriodoAnterior(periodoMostrado);
-      const setPrev = perAnterior ? (cursosPorPeriodoMap.get(perAnterior) || new Set()) : new Set();
-
-      const unicosEg = new Set(
-        filasEgresados.map(r => limpiarTexto(r.cod_alumno)).filter(Boolean)
-      );
-      const conCursoPrev = new Set([...unicosEg].filter(a => setPrev.has(a)));
-      const sinCursoPrev = new Set([...unicosEg].filter(a => !setPrev.has(a)));
-
-      return {
-        perAnterior: perAnterior || "—",
-        total: unicosEg.size,
-        conCursoPrev,
-        sinCursoPrev,
-      };
     }
 
     function descargarExcelCeldaMatriz(condicion, periodo, filasCelda) {
@@ -1018,33 +998,15 @@
       aplicarResaltadoAlumnoMatriz(obtenerFilasCeldaMatriz);
     }
 
-    function construirIndiceAlumnosGrupoNivel() {
-      const mapa = new Map();
-      baseData.forEach(r => {
-        const alum = limpiarTexto(r.cod_alumno), gid = limpiarTexto(r.grupo_inicio_actual), niv = Number(r.nivel_grupo || 0);
-        if (!alum || !gid || !niv) return;
-        const key = `${gid}__${niv}`;
-        if (!mapa.has(key)) mapa.set(key, new Map());
-        const porAlum = mapa.get(key);
-        const sec = normalizarSeccion(r.seccion);
-        const est = normalizarEstadoTexto(r.estado_periodo_calc) || obtenerEstadoCalc(r) || "—";
-        const mesCalc = obtenerMesInicioCalc(r);
-        const per = obtenerPeriodoFila(r) || "—";
-        const cur = limpiarTexto(r.cod_curso).toUpperCase();
-        if (!porAlum.has(alum)) {
-          porAlum.set(alum, { cod_alumno: alum, seccion: sec, estado_calc: est, mes_inicio_calc: mesCalc, periodo: per, cursos: new Set(cur ? [cur] : []) });
-        } else {
-          const prev = porAlum.get(alum);
-          prev.seccion = fusionarSecciones(prev.seccion, sec);
-          if (cur) prev.cursos.add(cur);
-        }
-      });
-      return mapa;
-    }
-
     function abrirDetalleNivelGrupo(codAlumno, gid, niv, esAux, isOrig, cursosNivelArr, setAlumCursos, periodoNivel, alumnosNiv, pctNiv) {
       const fmt = parseGrupoId(gid);
-      const tipoGrupo = isOrig ? "Grupo de Inicio Original" : esAux ? "Grupo Auxiliar" : "Cohorte Acoplada";
+      const tipoGrupo = isOrig ? "Grupo de Inicio Original" : esAux ? "Grupo Auxiliar (G_AUX)" : "Cohorte Acoplada";
+
+      const cursosGrupoSet = new Set(cursosNivelArr.map(c => limpiarTexto(c.cod_curso).toUpperCase()).filter(Boolean));
+      const enAmbos = [...setAlumCursos].filter(c => cursosGrupoSet.has(c)).length;
+      const soloAlum = [...setAlumCursos].filter(c => !cursosGrupoSet.has(c));
+      const soloGrupo = cursosNivelArr.filter(c => !setAlumCursos.has(limpiarTexto(c.cod_curso).toUpperCase()));
+
       const resumenHtml = `
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pb-2">
           <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"><div class="text-[11px] text-slate-400">Grupo</div><div class="text-xs font-bold text-white mt-0.5 truncate">${escaparHtml(fmt.codigo)} ${escaparHtml(fmt.mes)}</div></div>
@@ -1052,15 +1014,37 @@
           <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"><div class="text-[11px] text-slate-400">Periodo calc</div><div class="text-xs font-bold text-white mt-0.5">${escaparHtml(periodoNivel || "Sin apertura")}</div></div>
           <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"><div class="text-[11px] text-slate-400">Alumnos nivel</div><div class="text-xs font-bold text-emerald-300 mt-0.5">${alumnosNiv !== null ? `${alumnosNiv} ${pctNiv ? `(${pctNiv})` : ""}` : "—"}</div></div>
         </div>
+        <div class="flex flex-wrap gap-2 text-xs pb-1">
+          <span class="px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/60">✓ En trazabilidad y grupo: ${enAmbos}</span>
+          <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700">Solo en grupo/G_AUX: ${soloGrupo.length}</span>
+          <span class="px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-700/60">Solo trazabilidad (otro grupo/per): ${soloAlum.length}</span>
+        </div>
       `;
+
       const htmlItems = cursosNivelArr.length
         ? cursosNivelArr.map(item => {
             const cCod = limpiarTexto(item.cod_curso).toUpperCase();
             const loCurso = setAlumCursos.has(cCod);
-            return `<div class="flex flex-wrap items-center justify-between gap-2 bg-slate-800/80 border ${loCurso ? "border-emerald-600/60" : "border-slate-700/70"} rounded-lg px-3 py-2"><div class="flex flex-wrap items-center gap-2 text-xs"><span class="font-semibold ${loCurso ? "text-emerald-300" : "text-white"}">${loCurso ? "✓ " : ""}${escaparHtml(cCod)}</span><span class="text-slate-300">Sección: <span class="text-slate-100 font-medium">${escaparHtml(item.seccion || "—")}</span></span><span class="text-slate-400">Ciclo ${escaparHtml(item.ciclo ?? niv)}</span></div><div class="text-xs text-slate-300">${escaparHtml(item.alumnos ?? "—")} al.</div></div>`;
+            return `<div class="flex flex-wrap items-center justify-between gap-2 bg-slate-800/80 border ${loCurso ? "border-emerald-600/70" : "border-slate-700/70"} rounded-lg px-3 py-2">
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <span class="font-semibold ${loCurso ? "text-emerald-300" : "text-slate-100"}">${loCurso ? "✓ " : ""}${escaparHtml(cCod)}</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold ${loCurso ? "bg-emerald-950 text-emerald-300 border border-emerald-700/60" : "bg-slate-900 text-slate-400 border border-slate-700"}">${loCurso ? "CURSADO" : "SOLO GRUPO"}</span>
+                <span class="text-slate-300">Sección: <span class="text-slate-100 font-medium">${escaparHtml(item.seccion || "—")}</span></span>
+                <span class="text-slate-400">Ciclo ${escaparHtml(item.ciclo ?? niv)}</span>
+              </div>
+              <div class="text-xs text-slate-300">${escaparHtml(item.alumnos ?? "—")} al.</div>
+            </div>`;
           }).join("")
         : `<div class="text-xs text-slate-400">Sin cursos registrados en este nivel.</div>`;
-      mostrarModal(`Alumno ${codAlumno} · ${fmt.codigo} · Nivel ${niv}`, resumenHtml + htmlItems);
+
+      const htmlSoloAlum = soloAlum.length
+        ? `<div class="pt-2 border-t border-slate-800 space-y-1.5">
+            <div class="text-xs font-semibold text-amber-300">Cursos en trazabilidad del alumno fuera de este grupo/nivel:</div>
+            <div class="flex flex-wrap gap-1.5">${soloAlum.map(c => `<span class="px-2 py-0.5 rounded text-xs bg-amber-950/60 text-amber-200 border border-amber-700/60">${escaparHtml(c)}</span>`).join("")}</div>
+          </div>`
+        : "";
+
+      mostrarModal(`Alumno ${codAlumno} · ${fmt.codigo} · Nivel ${niv}`, resumenHtml + htmlItems + htmlSoloAlum);
     }
 
     function renderAlumno(codAlumno) {
@@ -1104,7 +1088,6 @@
       const seccionesAlumnoPorGrupoNivelCurso = new Map();
 
       rows.forEach(r => {
-        if (Number(r.es_valido_calculo) !== 1) return;
         const gKey = limpiarTexto(r.grupo_inicio_actual), nKey = Number(r.nivel_grupo || 0), cKey = limpiarTexto(r.cod_curso).toUpperCase();
         if (!gKey || !nKey || !cKey) return;
         const mapKey = `${gKey}__${nKey}`;
@@ -1143,14 +1126,16 @@
         const isOrig = gid === grupoOrigen, esAux = String(gid).startsWith("G_AUX_"), fmt = parseGrupoId(gid);
         const nivelesMeta = gruposData.filter(g => String(g.grupo_id) === String(gid));
         const cursadosSet = nivelesCursadosPorGrupo.get(gid) || new Set();
-        const nivelesAMostrar = esAux ? [...new Set(nivelesMeta.map(x => Number(x.nivel_grupo)).filter(n => n > 0))].sort((a, b) => a - b) : [1, 2, 3, 4];
+        const nivelesAMostrar = esAux
+          ? [...new Set(nivelesMeta.map(x => Number(x.nivel_grupo)).filter(n => n > 0))].sort((a, b) => a - b)
+          : [1, 2, 3, 4];
 
         const panelEl = document.createElement("div");
-        panelEl.className = `border ${isOrig ? "border-sky-800/70 bg-slate-900/80" : esAux ? "border-slate-700/80 bg-slate-900/60" : "border-purple-800/60 bg-slate-900/70"} rounded-xl p-4 space-y-3`;
-        panelEl.innerHTML = `<div class="text-sm font-semibold ${isOrig ? "text-sky-300" : esAux ? "text-slate-300" : "text-purple-300"}">${isOrig ? `Avance del Grupo Original: ${fmt.codigo} ${fmt.mes} (N1 → N4)` : `Cohorte / Salto #${gIdx}: ${fmt.codigo} ${fmt.mes}`}</div>`;
+        panelEl.className = `border ${isOrig ? "border-sky-800/70 bg-slate-900/80" : esAux ? "border-amber-700/70 bg-slate-900/65" : "border-purple-800/60 bg-slate-900/70"} rounded-xl p-4 space-y-3`;
+        panelEl.innerHTML = `<div class="text-sm font-semibold ${isOrig ? "text-sky-300" : esAux ? "text-amber-300" : "text-purple-300"}">${isOrig ? `Avance del Grupo Original: ${fmt.codigo} ${fmt.mes} (N1 → N4)` : esAux ? `Grupo Auxiliar (G_AUX) #${gIdx}: ${fmt.codigo} ${fmt.mes}` : `Cohorte / Salto #${gIdx}: ${fmt.codigo} ${fmt.mes}`}</div>`;
 
         const gridEl = document.createElement("div");
-        gridEl.className = `grid grid-cols-1 sm:grid-cols-2 ${nivelesAMostrar.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-2"} gap-2.5`;
+        gridEl.className = `grid grid-cols-1 sm:grid-cols-2 ${nivelesAMostrar.length >= 4 ? "lg:grid-cols-2 xl:grid-cols-4" : "lg:grid-cols-2"} gap-2.5`;
 
         nivelesAMostrar.forEach(niv => {
           const mRows = nivelesMeta.filter(x => Number(x.nivel_grupo) === niv);
@@ -1161,23 +1146,63 @@
           const pctRaw = m?.pct_alumnos_ciclo ?? m?.pct_cohorte_en_nivel;
           const pctNiv = pctRaw != null ? `${Math.round(Number(pctRaw) * 100)}%` : "";
 
+          const setAlumCursos = cursosAlumnoPorGrupoNivel.get(`${gid}__${niv}`) || new Set();
           const cursosNivelMap = new Map();
+
           mRows.forEach(item => {
             if (!item.cod_curso) return;
             const cCod = limpiarTexto(item.cod_curso).toUpperCase();
             const secFinal = fusionarSecciones(seccionesAlumnoPorGrupoNivelCurso.get(`${gid}__${niv}__${cCod}`) || "", normalizarSeccion(item.seccion));
-            if (!cursosNivelMap.has(cCod)) cursosNivelMap.set(cCod, { cod_curso: cCod, seccion: secFinal, ciclo: item.ciclo_curso ?? niv, alumnos: item.alumnos_en_curso ?? "—" });
+            if (!cursosNivelMap.has(cCod)) {
+              cursosNivelMap.set(cCod, { cod_curso: cCod, seccion: secFinal, ciclo: item.ciclo_curso ?? niv, alumnos: item.alumnos_en_curso ?? "—" });
+            }
           });
-          const cursosNivelArr = [...cursosNivelMap.values()];
-          const setAlumCursos = cursosAlumnoPorGrupoNivel.get(`${gid}__${niv}`) || new Set();
+
+          // Si el alumno tiene cursos en este grupo/nivel que no vinieron en grupos_inicio, incluirlos para comparar
+          setAlumCursos.forEach(cCod => {
+            if (!cursosNivelMap.has(cCod)) {
+              cursosNivelMap.set(cCod, {
+                cod_curso: cCod,
+                seccion: seccionesAlumnoPorGrupoNivelCurso.get(`${gid}__${niv}__${cCod}`) || "",
+                ciclo: niv,
+                alumnos: "—",
+              });
+            }
+          });
+
+          const cursosNivelArr = [...cursosNivelMap.values()].sort((a, b) => {
+            const aCurs = setAlumCursos.has(a.cod_curso) ? 0 : 1;
+            const bCurs = setAlumCursos.has(b.cod_curso) ? 0 : 1;
+            return aCurs - bCurs || a.cod_curso.localeCompare(b.cod_curso);
+          });
+
+          const cursosChipsHtml = cursosNivelArr.slice(0, 6).map(c => {
+            const loCurso = setAlumCursos.has(c.cod_curso);
+            return `
+              <div class="flex items-center justify-between gap-1 text-[10px] px-1.5 py-0.5 rounded ${loCurso ? "bg-emerald-950/80 text-emerald-200 border border-emerald-700/60" : "bg-slate-900/90 text-slate-400 border border-slate-800"}">
+                <span class="font-semibold truncate">${loCurso ? "✓ " : ""}${escaparHtml(c.cod_curso)}</span>
+                <span class="shrink-0 text-[9px]">${loCurso ? "Alum" : "Grp"}</span>
+              </div>
+            `;
+          }).join("");
+
+          const extraCursosGrp = cursosNivelArr.length - 6;
 
           const cardNiv = document.createElement("div");
-          cardNiv.className = `border ${cursado ? "border-emerald-500/70 bg-emerald-950/30" : "border-slate-800 bg-slate-950/60"} hover:border-sky-400/70 transition rounded-lg p-3 cursor-pointer`;
+          cardNiv.className = `border ${cursado ? "border-emerald-500/70 bg-emerald-950/25" : "border-slate-800 bg-slate-950/60"} hover:border-sky-400/70 transition rounded-lg p-3 cursor-pointer flex flex-col justify-between space-y-2`;
           cardNiv.innerHTML = `
-            <div class="text-[11px] font-semibold text-slate-400 uppercase">NIVEL ${niv}</div>
-            <div class="text-sm font-bold text-slate-100 mt-1">${periodoNivel ? escaparHtml(periodoNivel) : "Sin apertura"}</div>
-            <div class="text-xs text-slate-400 mt-0.5">${alumnosNiv !== null ? `${alumnosNiv} alumnos ${pctNiv ? `(${pctNiv})` : ""}` : "—"}</div>
-            ${cursado ? `<span class="inline-block mt-1.5 text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-900/80 text-emerald-300 border border-emerald-600/50">Cursó</span>` : ""}
+            <div>
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[11px] font-semibold text-slate-400 uppercase">NIVEL ${niv}</span>
+                ${cursado ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-900/80 text-emerald-300 border border-emerald-600/50">Cursó</span>` : ""}
+              </div>
+              <div class="text-sm font-bold text-slate-100 mt-0.5">${periodoNivel ? escaparHtml(periodoNivel) : "Sin apertura"}</div>
+              <div class="text-[11px] text-slate-400">${alumnosNiv !== null ? `${alumnosNiv} al. ${pctNiv ? `(${pctNiv})` : ""}` : "—"}</div>
+            </div>
+            <div class="space-y-1 pt-1.5 border-t border-slate-800/80">
+              ${cursosChipsHtml || `<div class="text-[10px] text-slate-500">Sin cursos en nivel</div>`}
+              ${extraCursosGrp > 0 ? `<div class="text-[10px] text-sky-300 font-medium">+${extraCursosGrp} más (ver comparativa)</div>` : ""}
+            </div>
           `;
           cardNiv.addEventListener("click", () => abrirDetalleNivelGrupo(codAlumno, gid, niv, esAux, isOrig, cursosNivelArr, setAlumCursos, periodoNivel, alumnosNiv, pctNiv));
           gridEl.appendChild(cardNiv);
