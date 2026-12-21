@@ -13,31 +13,41 @@
     .scroll-x::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
     details > summary { list-style: none; }
     details > summary::-webkit-details-marker { display: none; }
+    .celda-match-alumno {
+      box-shadow: 0 0 0 2px #facc15, 0 0 14px rgba(250, 204, 21, 0.35);
+      background-color: rgba(113, 63, 18, 0.55) !important;
+    }
   </style>
 </head>
 <body class="min-h-screen p-4 md:p-6">
   <div class="max-w-[1600px] mx-auto space-y-5">
 
     <!-- Barra superior -->
-    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
-      <div class="flex flex-wrap items-center gap-3">
+    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2.5">
+        <h1 class="text-base md:text-lg font-semibold text-slate-100 whitespace-nowrap">WATERFALL MAESTRÍAS 2024-2026</h1>
+
         <div class="inline-flex rounded-lg bg-slate-950/90 p-1 border border-slate-800">
-          <button id="tabMatrizNeRePa" type="button" class="px-3 py-1.5 rounded-md text-xs font-semibold bg-blue-600 text-white transition cursor-pointer">
+          <button id="tabMatrizNeRePa" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-600 text-white transition cursor-pointer">
             Matriz 2024–2026
           </button>
-          <button id="tabTrayectoria" type="button" class="px-3 py-1.5 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer">
+          <button id="tabTrayectoria" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer">
             Trazabilidad alumno
           </button>
         </div>
 
-        <h1 class="text-base md:text-lg font-semibold text-slate-100 whitespace-nowrap">WATERFALL MAESTRÍAS 2024-2026</h1>
-
         <!-- Controles de Matriz -->
-        <div id="controlesMatriz" class="flex items-center gap-2">
-          <label for="filtroCarreraMatriz" class="text-xs text-slate-400 whitespace-nowrap">Carrera / Programa:</label>
-          <select id="filtroCarreraMatriz" class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5 max-w-[340px]">
+        <div id="controlesMatriz" class="flex flex-wrap items-center gap-2">
+          <label for="filtroCarreraMatriz" class="text-xs text-slate-400 whitespace-nowrap">Carrera:</label>
+          <select id="filtroCarreraMatriz" class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-2.5 py-1.5 max-w-[270px]">
             <option value="__ALL__">Todas</option>
           </select>
+          <div class="relative flex items-center">
+            <input id="buscarAlumnoMatriz" type="text" placeholder="Buscar alumno..."
+              class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-2.5 py-1.5 w-36 pr-6" />
+            <button id="btnLimpiarAlumnoMatriz" type="button" title="Limpiar búsqueda"
+              class="hidden absolute right-1.5 text-slate-400 hover:text-white text-xs cursor-pointer">✕</button>
+          </div>
         </div>
 
         <!-- Controles de Trazabilidad por Alumno -->
@@ -50,14 +60,14 @@
 
       <div class="flex flex-wrap items-center gap-2">
         <button id="btnExportarMatrizXls" type="button"
-          class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-500/60 transition cursor-pointer"
+          class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-500/60 transition cursor-pointer whitespace-nowrap"
           title="Descargar Excel con todas las cantidades numéricas de la matriz para calcular">
-          Exportar matriz (XLS)
+          Matriz xls
         </button>
         <button id="btnDescargarDataCompletaXls" type="button"
-          class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-700 hover:bg-sky-600 text-white border border-sky-500/60 transition cursor-pointer"
+          class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-sky-700 hover:bg-sky-600 text-white border border-sky-500/60 transition cursor-pointer whitespace-nowrap"
           title="Descargar Excel con periodos y meses de inicio (calc y sigu, incl. 20271U) en filas">
-          Descargar data completa (XLS)
+          Data xls
         </button>
       </div>
     </div>
@@ -66,6 +76,7 @@
     <div id="vistaMatrizNeRePa" class="space-y-4">
       <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-3">
         <div id="mensajeError" class="hidden text-xs text-amber-300 bg-amber-950/50 border border-amber-700/60 rounded-lg px-3 py-2"></div>
+        <div id="resumenBusquedaMatriz" class="hidden flex-wrap items-center justify-between gap-2 text-xs bg-amber-950/35 border border-amber-600/60 text-amber-100 rounded-lg px-3 py-2"></div>
 
         <div class="overflow-x-auto scroll-x border border-slate-800 rounded-xl">
           <table id="tablaMatrizNeRePa" class="w-full text-left border-collapse text-xs"></table>
@@ -109,6 +120,7 @@
     let baseData = [];
     let gruposData = [];
     let trayectoriaInicializada = false;
+    let alumnoBuscadoMatriz = "";
 
     let ctxMatrizTe = {
       celdasMap: new Map(),
@@ -297,12 +309,12 @@
       const btnTray = document.getElementById("tabTrayectoria");
 
       btnMat.className = !esTrayectoria
-        ? "px-3 py-1.5 rounded-md text-xs font-semibold bg-blue-600 text-white transition cursor-pointer"
-        : "px-3 py-1.5 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer";
+        ? "px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-600 text-white transition cursor-pointer"
+        : "px-2.5 py-1 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer";
 
       btnTray.className = esTrayectoria
-        ? "px-3 py-1.5 rounded-md text-xs font-semibold bg-blue-600 text-white transition cursor-pointer"
-        : "px-3 py-1.5 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer";
+        ? "px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-600 text-white transition cursor-pointer"
+        : "px-2.5 py-1 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer";
 
       if (esTrayectoria && !trayectoriaInicializada) {
         poblarAlumnos();
@@ -692,19 +704,13 @@
       let extraNoIniciadoHtml = "";
       if (condicion === "NO_INICIADO") {
         const meta = ctxMatrizTe.noIniciadoMetaPorPeriodo.get(periodo) || {
-          perPrev: "—",
-          priorTotal: 0,
-          reTotal: 0,
-          reEnPrior: 0,
-          noIniciadoTotal: alumnosUnicosPeriodo.size,
-          codigos: [],
+          perPrev: "—", priorTotal: 0, reTotal: 0, reEnPrior: 0, noIniciadoTotal: alumnosUnicosPeriodo.size, codigos: [],
         };
 
         extraNoIniciadoHtml = `
           <div class="bg-violet-950/40 border border-violet-700/60 rounded-lg px-3 py-2 text-xs text-violet-100 mb-2">
             Alumnos clasificados como <span class="font-bold">Re enrollment</span> en <span class="font-bold">${escaparHtml(periodo)}</span>
-            que <span class="font-bold">no</span> figuraban en <span class="font-bold">Enrollment Prior Intake (TE ${escaparHtml(meta.perPrev)})</span>
-            (diferencia RE actual vs. prior).
+            que <span class="font-bold">no</span> figuraban en <span class="font-bold">Enrollment Prior Intake (TE ${escaparHtml(meta.perPrev)})</span>.
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pb-2">
             <div class="bg-amber-950/50 border border-amber-700/60 rounded-lg p-2.5">
@@ -730,21 +736,10 @@
       let extraDesertoresHtml = "";
       if (condicion === "DESERTORES") {
         const meta = ctxMatrizTe.desertoresMetaPorPeriodo.get(periodo) || {
-          perPrev: "—",
-          priorTotal: 0,
-          reTotal: 0,
-          egTotal: 0,
-          noIniciadoTotal: 0,
-          reEnPrior: 0,
-          egEnPrior: 0,
-          interseccionReEg: 0,
-          reFueraPriorCodigos: [],
-          egFueraPriorCodigos: [],
-          reEnPriorCodigos: [],
-          egEnPriorCodigos: [],
-          interseccionReEgCodigos: [],
-          restantesTotal: alumnosUnicosPeriodo.size,
-          escalar: 0,
+          perPrev: "—", priorTotal: 0, reTotal: 0, egTotal: 0, noIniciadoTotal: 0,
+          reEnPrior: 0, egEnPrior: 0, interseccionReEg: 0, reFueraPriorCodigos: [],
+          egFueraPriorCodigos: [], reEnPriorCodigos: [], egEnPriorCodigos: [],
+          interseccionReEgCodigos: [], restantesTotal: alumnosUnicosPeriodo.size, escalar: 0,
         };
 
         const totalDiferenciaCodigos =
@@ -782,31 +777,13 @@
             </summary>
             <div class="p-3 border-t border-slate-800 space-y-2.5 text-xs">
               <div class="bg-amber-950/30 border border-amber-700/50 rounded-lg p-2.5">
-                <div class="font-semibold text-amber-300 mb-1">
-                  Re enrollment en ${escaparHtml(periodo)} NO presentes en PRIOR / No Iniciado (${meta.reFueraPriorCodigos.length})
-                </div>
-                <div class="text-[11px] text-slate-200 break-words select-all">
-                  ${escaparHtml(meta.reFueraPriorCodigos.join(", ") || "—")}
-                </div>
+                <div class="font-semibold text-amber-300 mb-1">Re enrollment en ${escaparHtml(periodo)} NO presentes en PRIOR / No Iniciado (${meta.reFueraPriorCodigos.length})</div>
+                <div class="text-[11px] text-slate-200 break-words select-all">${escaparHtml(meta.reFueraPriorCodigos.join(", ") || "—")}</div>
               </div>
               <div class="bg-rose-950/30 border border-rose-700/50 rounded-lg p-2.5">
-                <div class="font-semibold text-rose-300 mb-1">
-                  Graduates (-) en ${escaparHtml(periodo)} NO presentes en PRIOR (${meta.egFueraPriorCodigos.length})
-                </div>
-                <div class="text-[11px] text-slate-200 break-words select-all">
-                  ${escaparHtml(meta.egFueraPriorCodigos.join(", ") || "—")}
-                </div>
+                <div class="font-semibold text-rose-300 mb-1">Graduates (-) en ${escaparHtml(periodo)} NO presentes en PRIOR (${meta.egFueraPriorCodigos.length})</div>
+                <div class="text-[11px] text-slate-200 break-words select-all">${escaparHtml(meta.egFueraPriorCodigos.join(", ") || "—")}</div>
               </div>
-              ${meta.interseccionReEgCodigos.length ? `
-                <div class="bg-rose-950/30 border border-rose-700/50 rounded-lg p-2.5">
-                  <div class="font-semibold text-rose-300 mb-1">
-                    Cruce RE ∩ Graduates (-) (${meta.interseccionReEgCodigos.length})
-                  </div>
-                  <div class="text-[11px] text-slate-200 break-words select-all">
-                    ${escaparHtml(meta.interseccionReEgCodigos.join(", "))}
-                  </div>
-                </div>
-              ` : ""}
             </div>
           </details>
 
@@ -839,7 +816,7 @@
 
         extraFueraBaseHtml = `
           <div class="bg-amber-950/40 border border-amber-700/60 rounded-lg p-2.5 text-xs text-amber-200">
-            Auditoría JSON: hay <span class="font-bold">${porAlumFuera.size}</span> alumno(s) con baja en <span class="font-mono">estado_periodo_calc</span> fuera de la base RE ∪ PA ∪ NE en ${escaparHtml(periodo)} (excluidos de Intra period attrition (-) y Total Enrollment):
+            Auditoría JSON: hay <span class="font-bold">${porAlumFuera.size}</span> alumno(s) con baja fuera de la base RE ∪ PA ∪ NE en ${escaparHtml(periodo)}:
             <span class="block text-[11px] text-amber-100/90 mt-1 break-words">${escaparHtml(detalleFuera)}</span>
           </div>
         `;
@@ -852,47 +829,28 @@
           : obtenerMesInicioCalc(r);
         const alum = limpiarTexto(r.cod_alumno);
         if (!porMes.has(mes)) {
-          porMes.set(mes, {
-            mes,
-            alumnosUnicos: new Set(),
-            totalFilas: 0,
-            motivos: new Map(),
-            estados: new Map(),
-          });
+          porMes.set(mes, { mes, alumnosUnicos: new Set(), totalFilas: 0, motivos: new Map(), estados: new Map() });
         }
         const entry = porMes.get(mes);
         if (alum) entry.alumnosUnicos.add(alum);
         entry.totalFilas += 1;
 
         const mot = limpiarTexto(r.motivo_ne_re_pa);
-        if (mot && mot !== "SIN_CURSO_NO_APLICA") {
-          entry.motivos.set(mot, (entry.motivos.get(mot) || 0) + 1);
-        }
+        if (mot && mot !== "SIN_CURSO_NO_APLICA") entry.motivos.set(mot, (entry.motivos.get(mot) || 0) + 1);
 
         const est = normalizarEstadoTexto(r.estado_periodo_calc) || obtenerEstadoCalc(r);
-        if (est) {
-          entry.estados.set(est, (entry.estados.get(est) || 0) + 1);
-        }
+        if (est) entry.estados.set(est, (entry.estados.get(est) || 0) + 1);
       });
 
-      const mesesOrdenados = [...porMes.values()].sort((a, b) => {
-        if (b.alumnosUnicos.size !== a.alumnosUnicos.size) {
-          return b.alumnosUnicos.size - a.alumnosUnicos.size;
-        }
-        return String(a.mes).localeCompare(String(b.mes));
-      });
+      const mesesOrdenados = [...porMes.values()].sort((a, b) =>
+        b.alumnosUnicos.size - a.alumnosUnicos.size || String(a.mes).localeCompare(String(b.mes))
+      );
 
       const filasHtml = mesesOrdenados.map(item => {
         const unicosMes = item.alumnosUnicos.size;
         const totalMes = item.totalFilas;
-        const motivosTxt = [...item.motivos.entries()]
-          .sort((a, b) => b[1] - a[1])
-          .map(([m, cnt]) => `${m} (${cnt})`)
-          .join(" · ");
-        const estadosTxt = [...item.estados.entries()]
-          .sort((a, b) => b[1] - a[1])
-          .map(([e, cnt]) => `${e} (${cnt})`)
-          .join(" · ");
+        const motivosTxt = [...item.motivos.entries()].sort((a, b) => b[1] - a[1]).map(([m, cnt]) => `${m} (${cnt})`).join(" · ");
+        const estadosTxt = [...item.estados.entries()].sort((a, b) => b[1] - a[1]).map(([e, cnt]) => `${e} (${cnt})`).join(" · ");
         const listaCodigos = [...item.alumnosUnicos].sort().join(", ");
 
         return `
@@ -902,12 +860,8 @@
                 ${condicion === "EGRESADOS" ? "periodo_egreso_calc origen" : "mes_inicio_calc"}: <span class="text-sky-300">${escaparHtml(item.mes)}</span>
               </div>
               <div class="flex items-center gap-2 text-xs">
-                <span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-semibold">
-                  Únicos en periodo: ${unicosMes.toLocaleString()}
-                </span>
-                <span class="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-700/60 font-semibold">
-                  Total reg.: ${totalMes.toLocaleString()}
-                </span>
+                <span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-semibold">Únicos en periodo: ${unicosMes.toLocaleString()}</span>
+                <span class="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-700/60 font-semibold">Total reg.: ${totalMes.toLocaleString()}</span>
               </div>
             </div>
             ${estadosTxt ? `<div class="text-[11px] text-slate-300">estado_periodo_calc: ${escaparHtml(estadosTxt)}</div>` : ""}
@@ -936,39 +890,91 @@
         </div>
       `;
 
-      const tituloModal = condicion === "PRIOR_INTAKE" && periodoOrigenTe
-        ? `Detalle Enrollment Prior Intake · ${periodo} (TE ${periodoOrigenTe})`
-        : condicion === "NO_INICIADO"
-        ? `Detalle No Iniciado · Periodo ${periodo}`
-        : condicion === "DESERTORES"
-        ? `Detalle Attrition (-) · Periodo ${periodo}`
-        : condicion === "EGRESADOS"
-        ? `Detalle Graduates (-) · Periodo ${periodo}`
-        : condicion === "INTRA"
-        ? `Detalle Intra period attrition (-) · Periodo ${periodo}`
-        : condicion === "TE"
-        ? `Detalle Total Enrollment · Periodo ${periodo}`
-        : condicion === "RE"
-        ? `Detalle Re enrollment · Periodo ${periodo}`
-        : condicion === "PA"
-        ? `Detalle Positive Attrition Total (PA) · Periodo ${periodo}`
-        : condicion === "NE"
-        ? `Detalle New enrollment (NE) · Periodo ${periodo}`
-        : `Detalle ${condicion} · Periodo ${periodo}`;
-
       mostrarModal(
-        tituloModal,
-        encabezadoResumen +
-          extraEgresadosHtml +
-          extraTeHtml +
-          extraNoIniciadoHtml +
-          extraDesertoresHtml +
-          extraFueraBaseHtml +
-          (filasHtml || `<div class="text-xs text-slate-400">Sin registros en este corte.</div>`)
+        `Detalle ${condicion} · Periodo ${periodo}`,
+        encabezadoResumen + extraEgresadosHtml + extraTeHtml + extraNoIniciadoHtml + extraDesertoresHtml + extraFueraBaseHtml +
+        (filasHtml || `<div class="text-xs text-slate-400">Sin registros en este corte.</div>`)
       );
     }
 
     const fmtPct = (val) => `${(Number.isFinite(val) ? val * 100 : 0).toFixed(1)}%`;
+
+    function aplicarResaltadoAlumnoMatriz(obtenerFilasCeldaMatriz) {
+      const q = limpiarTexto(alumnoBuscadoMatriz).toLowerCase();
+      const banner = document.getElementById("resumenBusquedaMatriz");
+      const btnLimpiar = document.getElementById("btnLimpiarAlumnoMatriz");
+      const tabla = document.getElementById("tablaMatrizNeRePa");
+
+      btnLimpiar.classList.toggle("hidden", !q);
+
+      tabla.querySelectorAll(".btn-celda-ne-re-pa").forEach(btn => {
+        const wrap = btn.closest(".relative");
+        if (wrap) wrap.classList.remove("celda-match-alumno");
+      });
+
+      if (!q) {
+        banner.classList.add("hidden");
+        banner.classList.remove("flex");
+        banner.innerHTML = "";
+        return;
+      }
+
+      const coincidencias = [];
+      const alumnosUnicosMatch = new Set();
+
+      tabla.querySelectorAll(".btn-celda-ne-re-pa").forEach(btn => {
+        const cond = btn.getAttribute("data-cond");
+        if (!cond || cond.startsWith("RATIO_") || cond === "PEAK_ENROLLMENT") return;
+        const per = btn.getAttribute("data-per");
+        const perRef = btn.getAttribute("data-per-ref");
+        const filas = obtenerFilasCeldaMatriz(cond, per, perRef) || [];
+
+        const matchedCodigos = [...new Set(
+          filas
+            .map(r => limpiarTexto(r.cod_alumno))
+            .filter(cod => cod && cod.toLowerCase().includes(q))
+        )];
+
+        if (matchedCodigos.length > 0) {
+          matchedCodigos.forEach(c => alumnosUnicosMatch.add(c));
+          const wrap = btn.closest(".relative");
+          if (wrap) wrap.classList.add("celda-match-alumno");
+          coincidencias.push(`${cond} ${per}`);
+        }
+      });
+
+      const candidatos = [...alumnosUnicosMatch].sort();
+      const alumnoDestino = candidatos.find(c => c.toLowerCase() === q) || candidatos[0] || "";
+
+      banner.classList.remove("hidden");
+      banner.classList.add("flex");
+      banner.innerHTML = coincidencias.length
+        ? `
+          <div class="flex flex-wrap items-center gap-2">
+            <span>Alumno <strong class="text-amber-300">${escaparHtml(alumnoDestino || alumnoBuscadoMatriz)}</strong> aparece en <strong>${coincidencias.length}</strong> celda(s):</span>
+            <span class="font-mono text-[11px] text-amber-200">${escaparHtml(coincidencias.join(" · "))}</span>
+          </div>
+          ${alumnoDestino ? `
+            <button id="btnIrTrazabilidadMatch" type="button" data-alumno="${escaparHtml(alumnoDestino)}"
+              class="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-semibold cursor-pointer whitespace-nowrap">
+              Ver trazabilidad →
+            </button>
+          ` : ""}
+        `
+        : `<span>Sin apariciones en la matriz actual para <strong class="text-amber-300">${escaparHtml(alumnoBuscadoMatriz)}</strong> (revisa el filtro de carrera).</span>`;
+
+      const btnIr = document.getElementById("btnIrTrazabilidadMatch");
+      if (btnIr) {
+        btnIr.addEventListener("click", () => {
+          const cod = btnIr.getAttribute("data-alumno");
+          cambiarVista("trayectoria");
+          const sel = document.getElementById("selectAlumno");
+          if ([...sel.options].some(o => o.value === cod)) sel.value = cod;
+          document.getElementById("inputBuscar").value = cod;
+          renderAlumno(cod);
+        });
+      }
+    }
 
     function renderMatrizNeRePa(actualizarOpciones = false) {
       if (actualizarOpciones) poblarFiltrosMatriz();
@@ -1082,23 +1088,9 @@
         return anio !== null && anio >= 2024 && anio <= 2026;
       });
 
-      const priorArr = [];
-      const teArr = [];
-      const intraArr = [];
-      const egresadosArr = [];
-      const noIniciadoArr = [];
-      const desertoresArr = [];
-      const paArr = [];
-      const peakArr = [];
-
-      const noIniciadoSetPorPeriodo = new Map();
-      const noIniciadoFilasPorPeriodo = new Map();
-      const noIniciadoMetaPorPeriodo = new Map();
-
-      const desertoresSetPorPeriodo = new Map();
-      const desertoresFilasPorPeriodo = new Map();
-      const desertoresMetaPorPeriodo = new Map();
-
+      const priorArr = [], teArr = [], intraArr = [], egresadosArr = [], noIniciadoArr = [], desertoresArr = [], paArr = [], peakArr = [];
+      const noIniciadoSetPorPeriodo = new Map(), noIniciadoFilasPorPeriodo = new Map(), noIniciadoMetaPorPeriodo = new Map();
+      const desertoresSetPorPeriodo = new Map(), desertoresFilasPorPeriodo = new Map(), desertoresMetaPorPeriodo = new Map();
       const egresadosSetPorPeriodo = new Map();
 
       periodos24_26.forEach((per, idx) => {
@@ -1132,17 +1124,11 @@
 
         const reEnPriorArr = [...reSet].filter(cod => priorSet.has(cod)).sort();
         noIniciadoMetaPorPeriodo.set(per, {
-          perPrev: perPrev || "—",
-          priorTotal: priorIntake,
-          reTotal: re,
-          reEnPrior: reEnPriorArr.length,
-          noIniciadoTotal: noIniciadoSet.size,
-          codigos: [...noIniciadoSet].sort(),
+          perPrev: perPrev || "—", priorTotal: priorIntake, reTotal: re,
+          reEnPrior: reEnPriorArr.length, noIniciadoTotal: noIniciadoSet.size, codigos: [...noIniciadoSet].sort(),
         });
 
-        const restantes = new Set(
-          [...priorSet].filter(cod => !egSet.has(cod) && !reSet.has(cod) && !noIniciadoSet.has(cod))
-        );
+        const restantes = new Set([...priorSet].filter(cod => !egSet.has(cod) && !reSet.has(cod) && !noIniciadoSet.has(cod)));
         desertoresSetPorPeriodo.set(per, restantes);
         desertoresArr.push(restantes.size);
 
@@ -1157,60 +1143,29 @@
         const interseccionReEgArr = [...reSet].filter(cod => egSet.has(cod)).sort();
 
         desertoresMetaPorPeriodo.set(per, {
-          perPrev: perPrev || "—",
-          priorTotal: priorIntake,
-          reTotal: re,
-          egTotal: eg,
-          noIniciadoTotal: noIniciadoSet.size,
-          reEnPrior: reEnPriorArr.length,
-          egEnPrior: egEnPriorArr.length,
-          interseccionReEg: interseccionReEgArr.length,
-          reFueraPriorCodigos: reFueraPriorArr,
-          egFueraPriorCodigos: egFueraPriorArr,
-          reEnPriorCodigos: reFueraPriorArr,
-          egEnPriorCodigos: egEnPriorArr,
-          interseccionReEgCodigos: interseccionReEgArr,
-          restantesTotal: restantes.size,
-          escalar,
+          perPrev: perPrev || "—", priorTotal: priorIntake, reTotal: re, egTotal: eg, noIniciadoTotal: noIniciadoSet.size,
+          reEnPrior: reEnPriorArr.length, egEnPrior: egEnPriorArr.length, interseccionReEg: interseccionReEgArr.length,
+          reFueraPriorCodigos: reFueraPriorArr, egFueraPriorCodigos: egFueraPriorArr,
+          reEnPriorCodigos: reFueraPriorArr, egEnPriorCodigos: egEnPriorArr, interseccionReEgCodigos: interseccionReEgArr,
+          restantesTotal: restantes.size, escalar,
         });
 
         const te = (teAlumnosPorPeriodo.get(per) || new Set()).size;
         const peak = re + pa + ne;
 
-        egresadosArr.push(eg);
-        intraArr.push(intra);
-        teArr.push(te);
-        paArr.push(pa);
-        peakArr.push(peak);
+        egresadosArr.push(eg); intraArr.push(intra); teArr.push(te); paArr.push(pa); peakArr.push(peak);
       });
 
-      const graduatesPctArr = periodos24_26.map((_, i) =>
-        priorArr[i] > 0 ? egresadosArr[i] / priorArr[i] : 0
-      );
-      const grossAttritionPctArr = periodos24_26.map((_, i) =>
-        (priorArr[i] > 0 ? desertoresArr[i] / priorArr[i] : 0) +
-        (peakArr[i] > 0 ? intraArr[i] / peakArr[i] : 0)
-      );
-      const positiveAttritionPctArr = periodos24_26.map((_, i) =>
-        priorArr[i] > 0 ? paArr[i] / priorArr[i] : 0
-      );
-      const netAttritionPctArr = periodos24_26.map((_, i) =>
-        (priorArr[i] > 0 ? (paArr[i] + desertoresArr[i]) / priorArr[i] : 0) +
-        (peakArr[i] > 0 ? intraArr[i] / peakArr[i] : 0)
-      );
+      const graduatesPctArr = periodos24_26.map((_, i) => priorArr[i] > 0 ? egresadosArr[i] / priorArr[i] : 0);
+      const grossAttritionPctArr = periodos24_26.map((_, i) => (priorArr[i] > 0 ? desertoresArr[i] / priorArr[i] : 0) + (peakArr[i] > 0 ? intraArr[i] / peakArr[i] : 0));
+      const positiveAttritionPctArr = periodos24_26.map((_, i) => priorArr[i] > 0 ? paArr[i] / priorArr[i] : 0);
+      const netAttritionPctArr = periodos24_26.map((_, i) => (priorArr[i] > 0 ? (paArr[i] + desertoresArr[i]) / priorArr[i] : 0) + (peakArr[i] > 0 ? intraArr[i] / peakArr[i] : 0));
 
-      const obtenerValoresCond = (cond) => periodos24_26.map(per =>
-        new Set((celdasMap.get(`${cond}__${per}`) || []).map(x => limpiarTexto(x.cod_alumno)).filter(Boolean)).size
-      );
-      const obtenerRegistrosCond = (cond) => periodos24_26.map(per =>
-        (celdasMap.get(`${cond}__${per}`) || []).length
-      );
+      const obtenerValoresCond = (cond) => periodos24_26.map(per => new Set((celdasMap.get(`${cond}__${per}`) || []).map(x => limpiarTexto(x.cod_alumno)).filter(Boolean)).size);
+      const obtenerRegistrosCond = (cond) => periodos24_26.map(per => (celdasMap.get(`${cond}__${per}`) || []).length);
 
       ctxMatrizTe = {
-        celdasMap,
-        intraPorPeriodo,
-        desertoresMetaPorPeriodo,
-        noIniciadoMetaPorPeriodo,
+        celdasMap, intraPorPeriodo, desertoresMetaPorPeriodo, noIniciadoMetaPorPeriodo,
         matrizExport: {
           periodos: periodos24_26,
           filas: [
@@ -1231,25 +1186,14 @@
           ],
         },
         dataCompletaExport: {
-          periodos: periodos24_26,
-          filasBase: filasBaseFiltradas,
-          egresadosMap: egresadosSetPorPeriodo,
-          desertoresMap: desertoresSetPorPeriodo,
-          noIniciadoMap: noIniciadoSetPorPeriodo,
-          intraMap: intraPorPeriodo,
+          periodos: periodos24_26, filasBase: filasBaseFiltradas,
+          egresadosMap: egresadosSetPorPeriodo, desertoresMap: desertoresSetPorPeriodo,
+          noIniciadoMap: noIniciadoSetPorPeriodo, intraMap: intraPorPeriodo,
         },
       };
 
       if (!periodos24_26.length) {
-        tabla.innerHTML = `
-          <tbody>
-            <tr>
-              <td class="p-6 text-center text-slate-400">
-                No hay registros con condición NE / RE / PA o egresados en periodos de 2024 a 2026 para el filtro seleccionado.
-              </td>
-            </tr>
-          </tbody>
-        `;
+        tabla.innerHTML = `<tbody><tr><td class="p-6 text-center text-slate-400">No hay registros con condición NE / RE / PA o egresados en periodos de 2024 a 2026 para el filtro seleccionado.</td></tr></tbody>`;
         return;
       }
 
@@ -1264,283 +1208,153 @@
 
       const filaPriorHtml = `
         <tr class="border-b border-slate-800/70 bg-indigo-950/20">
-          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-indigo-300">
-            Enrollment Prior Intake
-          </td>
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-indigo-300">Enrollment Prior Intake</td>
           ${periodos24_26.map((per, idx) => {
             const perPrev = idx === 0 ? correrPeriodoAnterior(per) : periodos24_26[idx - 1];
-            if (!perPrev) {
-              return `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>`;
-            }
+            if (!perPrev) return `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>`;
             const val = teAlumnosPorPeriodo.get(perPrev)?.size || 0;
-            const filasPrevTe = teFilasPorPeriodo.get(perPrev) || [];
-            return `
-              <td class="py-2 px-2 text-center border-r border-slate-800/50">
-                ${renderTarjetaMatrizHtml({
-                  cond: "PRIOR_INTAKE",
-                  per,
-                  perRef: perPrev,
-                  titulo: val.toLocaleString(),
-                  titleAttr: `Ver alumnos de Enrollment Prior Intake en ${per} (TE de ${perPrev} · ${filasPrevTe.length.toLocaleString()} reg.)`,
-                  btnCls: "bg-indigo-950/45 hover:bg-indigo-900/65 border-indigo-700/60 hover:border-indigo-400/70",
-                  mainCls: "text-indigo-200 group-hover:text-white",
-                  subCls: "text-indigo-300/80",
-                  dlCls: "bg-indigo-950/90 text-indigo-200 border-indigo-600/70 hover:bg-indigo-700 hover:text-white",
-                })}
-              </td>
-            `;
+            return `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({
+              cond: "PRIOR_INTAKE", per, perRef: perPrev, titulo: val.toLocaleString(),
+              titleAttr: `Ver alumnos de Enrollment Prior Intake en ${per} (TE de ${perPrev})`,
+              btnCls: "bg-indigo-950/45 hover:bg-indigo-900/65 border-indigo-700/60 hover:border-indigo-400/70",
+              mainCls: "text-indigo-200 group-hover:text-white", subCls: "text-indigo-300/80",
+              dlCls: "bg-indigo-950/90 text-indigo-200 border-indigo-600/70 hover:bg-indigo-700 hover:text-white",
+            })}</td>`;
           }).join("")}
         </tr>
       `;
 
       const filaEgresadosHtml = `
         <tr class="border-b border-slate-800/70 bg-rose-950/15 hover:bg-rose-950/25">
-          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-rose-300">
-            Graduates (-)
-          </td>
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-rose-300">Graduates (-)</td>
           ${periodos24_26.map((per, idx) => {
-            const filasEg = egresadosPorPeriodoCorrido.get(per) || [];
             const cantEg = egresadosArr[idx];
-            if (cantEg === 0) {
-              return `<td class="py-3 px-3 text-center text-slate-600 border-r border-slate-800/50">—</td>`;
-            }
-            const d = calcularDesgloseEgresadosPeriodo(per, filasEg, cursosPorPeriodoMap);
-            return `
-              <td class="py-2 px-2 text-center border-r border-slate-800/50">
-                ${renderTarjetaMatrizHtml({
-                  cond: "EGRESADOS",
-                  per,
-                  titulo: cantEg.toLocaleString(),
-                  titleAttr: `Graduates (-) desplazados +1 periodo hacia ${per} · Con curso en ${d.perAnterior}: ${d.conCursoPrev.size} · Sin curso: ${d.sinCursoPrev.size}`,
-                  btnCls: "bg-rose-950/45 hover:bg-rose-900/65 border-rose-700/60 hover:border-rose-400/70",
-                  mainCls: "text-rose-200 group-hover:text-white",
-                  subCls: "text-rose-300/80",
-                  dlCls: "bg-rose-950/90 text-rose-200 border-rose-600/70 hover:bg-rose-700 hover:text-white",
-                })}
-              </td>
-            `;
+            if (cantEg === 0) return `<td class="py-3 px-3 text-center text-slate-600 border-r border-slate-800/50">—</td>`;
+            return `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({
+              cond: "EGRESADOS", per, titulo: cantEg.toLocaleString(),
+              titleAttr: `Graduates (-) desplazados +1 periodo hacia ${per}`,
+              btnCls: "bg-rose-950/45 hover:bg-rose-900/65 border-rose-700/60 hover:border-rose-400/70",
+              mainCls: "text-rose-200 group-hover:text-white", subCls: "text-rose-300/80",
+              dlCls: "bg-rose-950/90 text-rose-200 border-rose-600/70 hover:bg-rose-700 hover:text-white",
+            })}</td>`;
           }).join("")}
         </tr>
       `;
 
       const filaDesertoresHtml = `
         <tr class="border-b border-slate-800/70 bg-rose-950/15">
-          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-rose-300">
-            Attrition (-)
-          </td>
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-rose-300">Attrition (-)</td>
           ${periodos24_26.map((per, idx) => {
             const perPrev = idx === 0 ? correrPeriodoAnterior(per) : periodos24_26[idx - 1];
-            if (!perPrev) {
-              return `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>`;
-            }
-            const setDes = desertoresSetPorPeriodo.get(per) || new Set();
-            const cant = setDes.size;
-            return `
-              <td class="py-2 px-2 text-center border-r border-slate-800/50">
-                ${renderTarjetaMatrizHtml({
-                  cond: "DESERTORES",
-                  per,
-                  titulo: cant.toLocaleString(),
-                  titleAttr: `Remanente de Enrollment Prior Intake (${perPrev}) sin Graduates (-), RE ni No Iniciado`,
-                  btnCls: "bg-rose-950/45 hover:bg-rose-900/65 border-rose-700/60 hover:border-rose-400/70",
-                  mainCls: "text-rose-200 group-hover:text-white",
-                  subCls: "text-rose-300/80",
-                  dlCls: "bg-rose-950/90 text-rose-200 border-rose-600/70 hover:bg-rose-700 hover:text-white",
-                })}
-              </td>
-            `;
+            if (!perPrev) return `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>`;
+            const cant = (desertoresSetPorPeriodo.get(per) || new Set()).size;
+            return `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({
+              cond: "DESERTORES", per, titulo: cant.toLocaleString(),
+              titleAttr: `Remanente de Enrollment Prior Intake (${perPrev}) sin Graduates (-), RE ni No Iniciado`,
+              btnCls: "bg-rose-950/45 hover:bg-rose-900/65 border-rose-700/60 hover:border-rose-400/70",
+              mainCls: "text-rose-200 group-hover:text-white", subCls: "text-rose-300/80",
+              dlCls: "bg-rose-950/90 text-rose-200 border-rose-600/70 hover:bg-rose-700 hover:text-white",
+            })}</td>`;
           }).join("")}
         </tr>
       `;
 
       const filaNoIniciadoHtml = `
         <tr class="border-b border-slate-800/70 bg-violet-950/15 hover:bg-violet-950/25">
-          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-violet-300">
-            No Iniciado
-          </td>
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-violet-300">No Iniciado</td>
           ${periodos24_26.map((per, idx) => {
             const perPrev = idx === 0 ? correrPeriodoAnterior(per) : periodos24_26[idx - 1];
-            if (!perPrev) {
-              return `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>`;
-            }
+            if (!perPrev) return `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>`;
             const cant = noIniciadoArr[idx];
-            return `
-              <td class="py-2 px-2 text-center border-r border-slate-800/50">
-                ${renderTarjetaMatrizHtml({
-                  cond: "NO_INICIADO",
-                  per,
-                  titulo: cant.toLocaleString(),
-                  titleAttr: `RE de ${per} que no están en Enrollment Prior Intake (${perPrev})`,
-                  btnCls: "bg-violet-950/40 hover:bg-violet-900/60 border-violet-700/60 hover:border-violet-400/70",
-                  mainCls: "text-violet-200 group-hover:text-white",
-                  subCls: "text-violet-300/80",
-                  dlCls: "bg-violet-950/90 text-violet-200 border-violet-600/70 hover:bg-violet-700 hover:text-white",
-                })}
-              </td>
-            `;
+            return `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({
+              cond: "NO_INICIADO", per, titulo: cant.toLocaleString(),
+              titleAttr: `RE de ${per} que no están en Enrollment Prior Intake (${perPrev})`,
+              btnCls: "bg-violet-950/40 hover:bg-violet-900/60 border-violet-700/60 hover:border-violet-400/70",
+              mainCls: "text-violet-200 group-hover:text-white", subCls: "text-violet-300/80",
+              dlCls: "bg-violet-950/90 text-violet-200 border-violet-600/70 hover:bg-violet-700 hover:text-white",
+            })}</td>`;
           }).join("")}
         </tr>
       `;
 
-      const labelCondCls = {
-        RE: "text-amber-300",
-        PA: "text-sky-300",
-        NE: "text-emerald-300",
-      };
-
-      const labelCondTexto = {
-        RE: "Re enrollment",
-        PA: "Positive Attrition Total (PA)",
-        NE: "New enrollment (NE)",
-      };
+      const labelCondCls = { RE: "text-amber-300", PA: "text-sky-300", NE: "text-emerald-300" };
+      const labelCondTexto = { RE: "Re enrollment", PA: "Positive Attrition Total (PA)", NE: "New enrollment (NE)" };
 
       const filasNeRePaHtml = condiciones.map(cond => {
         const celdasHtml = periodos24_26.map(per => {
           const filasCelda = celdasMap.get(`${cond}__${per}`) || [];
-          const unicosSet = new Set(filasCelda.map(x => limpiarTexto(x.cod_alumno)).filter(Boolean));
-          const cantUnicos = unicosSet.size;
-
-          if (cantUnicos === 0) {
-            return `<td class="py-3 px-3 text-center text-slate-600 border-r border-slate-800/50">—</td>`;
-          }
-
-          return `
-            <td class="py-2 px-2 text-center border-r border-slate-800/50">
-              ${renderTarjetaMatrizHtml({
-                cond,
-                per,
-                titulo: cantUnicos.toLocaleString(),
-                titleAttr: "Clic para ver detalle por mes_inicio_calc",
-                btnCls: "bg-slate-800/80 hover:bg-slate-700/90 border-slate-700/80 hover:border-sky-500/60",
-                mainCls: "text-white group-hover:text-sky-300",
-                subCls: "text-slate-400",
-                dlCls: "bg-slate-900/90 text-slate-200 border-slate-600/80 hover:bg-sky-700 hover:text-white",
-              })}
-            </td>
-          `;
+          const cantUnicos = new Set(filasCelda.map(x => limpiarTexto(x.cod_alumno)).filter(Boolean)).size;
+          if (cantUnicos === 0) return `<td class="py-3 px-3 text-center text-slate-600 border-r border-slate-800/50">—</td>`;
+          return `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({
+            cond, per, titulo: cantUnicos.toLocaleString(), titleAttr: "Clic para ver detalle por mes_inicio_calc",
+            btnCls: "bg-slate-800/80 hover:bg-slate-700/90 border-slate-700/80 hover:border-sky-500/60",
+            mainCls: "text-white group-hover:text-sky-300", subCls: "text-slate-400",
+            dlCls: "bg-slate-900/90 text-slate-200 border-slate-600/80 hover:bg-sky-700 hover:text-white",
+          })}</td>`;
         }).join("");
 
-        return `
-          <tr class="border-b border-slate-800/70 hover:bg-slate-900/40">
-            <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs ${labelCondCls[cond]}">
-              ${escaparHtml(labelCondTexto[cond])}
-            </td>
-            ${celdasHtml}
-          </tr>
-        `;
+        return `<tr class="border-b border-slate-800/70 hover:bg-slate-900/40"><td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs ${labelCondCls[cond]}">${escaparHtml(labelCondTexto[cond])}</td>${celdasHtml}</tr>`;
       }).join("");
 
       const filaPeakHtml = `
         <tr class="border-b border-slate-800/70 bg-slate-950/50">
-          <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs text-slate-200">
-            Peak Enrollment
-          </td>
-          ${periodos24_26.map((per, idx) => `
-            <td class="py-2 px-2 text-center border-r border-slate-800/50">
-              ${renderTarjetaMatrizHtml({
-                cond: "PEAK_ENROLLMENT",
-                per,
-                titulo: peakArr[idx].toLocaleString(),
-                titleAttr: `Peak Enrollment · ${per}: RE + PA + NE (clic para ver desglose)`,
-                btnCls: "bg-slate-800/80 hover:bg-slate-700/90 border-slate-700/80 hover:border-slate-500/70",
-                mainCls: "text-slate-100 group-hover:text-white",
-                subCls: "",
-                dlCls: "",
-                sinXls: true,
-                sinRecuadro: false,
-              })}
-            </td>
-          `).join("")}
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs text-slate-200">Peak Enrollment</td>
+          ${periodos24_26.map((per, idx) => `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({
+            cond: "PEAK_ENROLLMENT", per, titulo: peakArr[idx].toLocaleString(),
+            titleAttr: `Peak Enrollment · ${per}: RE + PA + NE`,
+            btnCls: "bg-slate-800/80 hover:bg-slate-700/90 border-slate-700/80 hover:border-slate-500/70",
+            mainCls: "text-slate-100 group-hover:text-white", sinXls: true,
+          })}</td>`).join("")}
         </tr>
       `;
 
       const filaIntraHtml = `
         <tr class="border-b border-slate-800/70 hover:bg-slate-900/40">
-          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-rose-300">
-            Intra period attrition (-)
-          </td>
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-rose-300">Intra period attrition (-)</td>
           ${periodos24_26.map((per, idx) => {
             const cantIntra = intraArr[idx];
-            if (cantIntra === 0) {
-              return `<td class="py-3 px-3 text-center text-slate-600 border-r border-slate-800/50">—</td>`;
-            }
-            return `
-              <td class="py-2 px-2 text-center border-r border-slate-800/50">
-                ${renderTarjetaMatrizHtml({
-                  cond: "INTRA",
-                  per,
-                  titulo: cantIntra.toLocaleString(),
-                  titleAttr: `Bajas en base (RE ∪ PA ∪ NE) en ${per} (clic para detalle)`,
-                  btnCls: "bg-rose-950/40 hover:bg-rose-900/60 border-rose-700/60",
-                  mainCls: "text-rose-200 group-hover:text-white",
-                  subCls: "text-rose-300/80",
-                  dlCls: "bg-rose-950/90 text-rose-200 border-rose-600/70 hover:bg-rose-700 hover:text-white",
-                })}
-              </td>
-            `;
+            if (cantIntra === 0) return `<td class="py-3 px-3 text-center text-slate-600 border-r border-slate-800/50">—</td>`;
+            return `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({
+              cond: "INTRA", per, titulo: cantIntra.toLocaleString(),
+              titleAttr: `Bajas en base (RE ∪ PA ∪ NE) en ${per}`,
+              btnCls: "bg-rose-950/40 hover:bg-rose-900/60 border-rose-700/60",
+              mainCls: "text-rose-200 group-hover:text-white", subCls: "text-rose-300/80",
+              dlCls: "bg-rose-950/90 text-rose-200 border-rose-600/70 hover:bg-rose-700 hover:text-white",
+            })}</td>`;
           }).join("")}
         </tr>
       `;
 
       const filaTeHtml = `
         <tr class="bg-slate-950/90 border-t border-slate-700 font-semibold text-slate-200">
-          <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs text-emerald-300">
-            Total Enrollment
-          </td>
-          ${periodos24_26.map((per, idx) => {
-            const te = teArr[idx];
-            return `
-              <td class="py-2 px-2 text-center border-r border-slate-800/50">
-                ${renderTarjetaMatrizHtml({
-                  cond: "TE",
-                  per,
-                  titulo: te.toLocaleString(),
-                  titleAttr: `Ver alumnos únicos de Total Enrollment en ${per}`,
-                  btnCls: "bg-emerald-950/40 hover:bg-emerald-900/60 border-emerald-700/60 hover:border-emerald-400/70",
-                  mainCls: "text-emerald-200 group-hover:text-white",
-                  subCls: "text-emerald-300/80",
-                  dlCls: "bg-emerald-950/90 text-emerald-200 border-emerald-600/70 hover:bg-emerald-700 hover:text-white",
-                })}
-              </td>
-            `;
-          }).join("")}
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs text-emerald-300">Total Enrollment</td>
+          ${periodos24_26.map((per, idx) => `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({
+            cond: "TE", per, titulo: teArr[idx].toLocaleString(), titleAttr: `Ver alumnos únicos de Total Enrollment en ${per}`,
+            btnCls: "bg-emerald-950/40 hover:bg-emerald-900/60 border-emerald-700/60 hover:border-emerald-400/70",
+            mainCls: "text-emerald-200 group-hover:text-white", subCls: "text-emerald-300/80",
+            dlCls: "bg-emerald-950/90 text-emerald-200 border-emerald-600/70 hover:bg-emerald-700 hover:text-white",
+          })}</td>`).join("")}
         </tr>
       `;
 
       const filasRatiosDef = [
-        { label: "Graduates % (-)", textCls: "text-slate-200", mainCls: "text-slate-100", vals: graduatesPctArr, tip: "Graduates (-) / Enrollment Prior Intake" },
-        { label: "Gross attrition % (-)", textCls: "text-rose-300", mainCls: "text-rose-200", vals: grossAttritionPctArr, tip: "(Attrition (-) / Enrollment Prior Intake) + (Intra period attrition (-) / Peak Enrollment)" },
-        { label: "Positive attrition % (+)", textCls: "text-sky-300", mainCls: "text-sky-200", vals: positiveAttritionPctArr, tip: "Positive Attrition Total (PA) / Enrollment Prior Intake" },
-        { label: "Net attrition % (-)", textCls: "text-amber-300", mainCls: "text-amber-200", vals: netAttritionPctArr, tip: "((PA + Attrition (-)) / Enrollment Prior Intake) + (Intra period attrition (-) / Peak Enrollment)" },
+        { label: "Graduates % (-)", textCls: "text-slate-200", mainCls: "text-slate-100", vals: graduatesPctArr },
+        { label: "Gross attrition % (-)", textCls: "text-rose-300", mainCls: "text-rose-200", vals: grossAttritionPctArr },
+        { label: "Positive attrition % (+)", textCls: "text-sky-300", mainCls: "text-sky-200", vals: positiveAttritionPctArr },
+        { label: "Net attrition % (-)", textCls: "text-amber-300", mainCls: "text-amber-200", vals: netAttritionPctArr },
       ];
 
       const filasRatiosHtml = filasRatiosDef.map(rDef => `
         <tr class="border-b border-slate-800/70 bg-slate-950/60">
-          <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs ${rDef.textCls}">
-            ${escaparHtml(rDef.label)}
-          </td>
-          ${periodos24_26.map((per, idx) => `
-            <td class="py-2 px-2 text-center border-r border-slate-800/50">
-              ${renderTarjetaMatrizHtml({
-                cond: `RATIO_${rDef.label}`,
-                per,
-                titulo: fmtPct(rDef.vals[idx]),
-                titleAttr: `${rDef.label} · ${per}: ${rDef.tip}`,
-                btnCls: "",
-                mainCls: rDef.mainCls,
-                subCls: "",
-                dlCls: "",
-                sinXls: true,
-                sinRecuadro: true,
-              })}
-            </td>
-          `).join("")}
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs ${rDef.textCls}">${escaparHtml(rDef.label)}</td>
+          ${periodos24_26.map((per, idx) => `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({
+            cond: `RATIO_${rDef.label}`, per, titulo: fmtPct(rDef.vals[idx]),
+            mainCls: rDef.mainCls, sinXls: true, sinRecuadro: true,
+          })}</td>`).join("")}
         </tr>
       `).join("");
 
-      tabla.innerHTML =
-        theadHtml +
-        `<tbody>${filaPriorHtml}${filaEgresadosHtml}${filaDesertoresHtml}${filaNoIniciadoHtml}${filasNeRePaHtml}${filaPeakHtml}${filaIntraHtml}${filaTeHtml}${filasRatiosHtml}</tbody>`;
+      tabla.innerHTML = theadHtml + `<tbody>${filaPriorHtml}${filaEgresadosHtml}${filaDesertoresHtml}${filaNoIniciadoHtml}${filasNeRePaHtml}${filaPeakHtml}${filaIntraHtml}${filaTeHtml}${filasRatiosHtml}</tbody>`;
 
       const obtenerFilasCeldaMatriz = (cond, per, perRef) => {
         if (cond === "EGRESADOS") return egresadosPorPeriodoCorrido.get(per) || [];
@@ -1558,10 +1372,7 @@
         btn.addEventListener("click", () => {
           const per = btn.getAttribute("data-per");
           const perRef = btn.getAttribute("data-per-ref");
-          if (cond === "PEAK_ENROLLMENT") {
-            abrirDetallePeakEnrollment(per);
-            return;
-          }
+          if (cond === "PEAK_ENROLLMENT") { abrirDetallePeakEnrollment(per); return; }
           const filasCelda = obtenerFilasCeldaMatriz(cond, per, perRef);
           const filasFuera = cond === "INTRA" ? (intraFueraBasePorPeriodo.get(per) || []) : [];
           abrirDetalleCeldaNeRePa(cond, per, filasCelda, cursosPorPeriodoMap, filasFuera, perRef);
@@ -1574,10 +1385,11 @@
           const cond = btn.getAttribute("data-dl-cond");
           const per = btn.getAttribute("data-dl-per");
           const perRef = btn.getAttribute("data-dl-per-ref");
-          const filasCelda = obtenerFilasCeldaMatriz(cond, per, perRef);
-          descargarExcelCeldaMatriz(cond, per, filasCelda);
+          descargarExcelCeldaMatriz(cond, per, obtenerFilasCeldaMatriz(cond, per, perRef));
         });
       });
+
+      aplicarResaltadoAlumnoMatriz(obtenerFilasCeldaMatriz);
     }
 
     function construirIndiceAlumnosGrupoNivel() {
@@ -1587,26 +1399,16 @@
         const gid = limpiarTexto(r.grupo_inicio_actual);
         const niv = Number(r.nivel_grupo || 0);
         if (!alum || !gid || !niv) return;
-
         const key = `${gid}__${niv}`;
         if (!mapa.has(key)) mapa.set(key, new Map());
         const porAlum = mapa.get(key);
-
         const sec = normalizarSeccion(r.seccion);
         const est = normalizarEstadoTexto(r.estado_periodo_calc) || obtenerEstadoCalc(r) || "—";
         const mesCalc = obtenerMesInicioCalc(r);
         const per = obtenerPeriodoFila(r) || "—";
         const cur = limpiarTexto(r.cod_curso).toUpperCase();
-
         if (!porAlum.has(alum)) {
-          porAlum.set(alum, {
-            cod_alumno: alum,
-            seccion: sec,
-            estado_calc: est,
-            mes_inicio_calc: mesCalc,
-            periodo: per,
-            cursos: new Set(cur ? [cur] : []),
-          });
+          porAlum.set(alum, { cod_alumno: alum, seccion: sec, estado_calc: est, mes_inicio_calc: mesCalc, periodo: per, cursos: new Set(cur ? [cur] : []) });
         } else {
           const prev = porAlum.get(alum);
           prev.seccion = fusionarSecciones(prev.seccion, sec);
@@ -1616,94 +1418,25 @@
       return mapa;
     }
 
-    function abrirDetalleNivelGrupo(
-      codAlumno, gid, niv, esAux, isOrig, cursosNivelArr, setAlumCursos,
-      periodoNivel, alumnosNiv, pctNiv, alumnosGrupoNivelMap
-    ) {
+    function abrirDetalleNivelGrupo(codAlumno, gid, niv, esAux, isOrig, cursosNivelArr, setAlumCursos, periodoNivel, alumnosNiv, pctNiv, alumnosGrupoNivelMap) {
       const fmt = parseGrupoId(gid);
       const tipoGrupo = isOrig ? "Grupo de Inicio Original" : esAux ? "Grupo Auxiliar" : "Cohorte Acoplada";
-
       const resumenHtml = `
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pb-2">
-          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
-            <div class="text-[11px] text-slate-400">Grupo</div>
-            <div class="text-xs font-bold text-white mt-0.5 truncate">${escaparHtml(fmt.codigo)} ${escaparHtml(fmt.mes)}</div>
-          </div>
-          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
-            <div class="text-[11px] text-slate-400">Nivel / Tipo</div>
-            <div class="text-xs font-bold text-sky-300 mt-0.5">N${niv} · ${escaparHtml(tipoGrupo)}</div>
-          </div>
-          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
-            <div class="text-[11px] text-slate-400">Periodo calc</div>
-            <div class="text-xs font-bold text-white mt-0.5">${escaparHtml(periodoNivel || "Sin apertura")}</div>
-          </div>
-          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5">
-            <div class="text-[11px] text-slate-400">Alumnos nivel</div>
-            <div class="text-xs font-bold text-emerald-300 mt-0.5">${alumnosNiv !== null ? `${alumnosNiv} ${pctNiv ? `(${pctNiv})` : ""}` : "—"}</div>
-          </div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"><div class="text-[11px] text-slate-400">Grupo</div><div class="text-xs font-bold text-white mt-0.5 truncate">${escaparHtml(fmt.codigo)} ${escaparHtml(fmt.mes)}</div></div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"><div class="text-[11px] text-slate-400">Nivel / Tipo</div><div class="text-xs font-bold text-sky-300 mt-0.5">N${niv} · ${escaparHtml(tipoGrupo)}</div></div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"><div class="text-[11px] text-slate-400">Periodo calc</div><div class="text-xs font-bold text-white mt-0.5">${escaparHtml(periodoNivel || "Sin apertura")}</div></div>
+          <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"><div class="text-[11px] text-slate-400">Alumnos nivel</div><div class="text-xs font-bold text-emerald-300 mt-0.5">${alumnosNiv !== null ? `${alumnosNiv} ${pctNiv ? `(${pctNiv})` : ""}` : "—"}</div></div>
         </div>
       `;
-
       const htmlItems = cursosNivelArr.length
         ? cursosNivelArr.map(item => {
             const cCod = limpiarTexto(item.cod_curso).toUpperCase();
             const loCurso = setAlumCursos.has(cCod);
-            return `
-              <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-800/80 border ${loCurso ? "border-emerald-600/60" : "border-slate-700/70"} rounded-lg px-3 py-2">
-                <div class="flex flex-wrap items-center gap-2 text-xs">
-                  <span class="font-semibold ${loCurso ? "text-emerald-300" : "text-white"}">${loCurso ? "✓ " : ""}${escaparHtml(cCod)}</span>
-                  <span class="text-slate-300">Sección: <span class="text-slate-100 font-medium">${escaparHtml(item.seccion || "—")}</span></span>
-                  <span class="text-slate-400">Ciclo ${escaparHtml(item.ciclo ?? niv)}</span>
-                </div>
-                <div class="text-xs text-slate-300">${escaparHtml(item.alumnos ?? "—")} al.</div>
-              </div>
-            `;
+            return `<div class="flex flex-wrap items-center justify-between gap-2 bg-slate-800/80 border ${loCurso ? "border-emerald-600/60" : "border-slate-700/70"} rounded-lg px-3 py-2"><div class="flex flex-wrap items-center gap-2 text-xs"><span class="font-semibold ${loCurso ? "text-emerald-300" : "text-white"}">${loCurso ? "✓ " : ""}${escaparHtml(cCod)}</span><span class="text-slate-300">Sección: <span class="text-slate-100 font-medium">${escaparHtml(item.seccion || "—")}</span></span><span class="text-slate-400">Ciclo ${escaparHtml(item.ciclo ?? niv)}</span></div><div class="text-xs text-slate-300">${escaparHtml(item.alumnos ?? "—")} al.</div></div>`;
           }).join("")
         : `<div class="text-xs text-slate-400">Sin cursos registrados en este nivel.</div>`;
-
-      const listaAlumnos = alumnosGrupoNivelMap
-        ? [...alumnosGrupoNivelMap.values()].sort((a, b) => a.cod_alumno.localeCompare(b.cod_alumno))
-        : [];
-
-      const desplegableAlumnosHtml = `
-        <details class="bg-slate-950/70 border border-slate-800 rounded-lg overflow-hidden mt-2">
-          <summary class="cursor-pointer px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-200 hover:bg-slate-900/80">
-            <span>Alumnos en este grupo y nivel (${listaAlumnos.length})</span>
-            <span class="text-sky-400">Desplegar ▾</span>
-          </summary>
-          <div class="p-3 border-t border-slate-800 space-y-2">
-            <input id="filtroAlumnosModal" type="text" placeholder="Filtrar alumno o sección..."
-              class="w-full bg-slate-900 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5" />
-            <div class="max-h-60 overflow-y-auto space-y-1.5 pr-1">
-              ${listaAlumnos.length
-                ? listaAlumnos.map(a => {
-                    const esActual = a.cod_alumno === limpiarTexto(codAlumno);
-                    const cursosTxt = [...a.cursos].join(", ");
-                    return `
-                      <div data-alumno-item="${escaparHtml(`${a.cod_alumno} ${a.seccion} ${a.estado_calc} ${cursosTxt}`)}"
-                        class="flex flex-wrap items-center justify-between gap-2 bg-slate-900/80 border ${esActual ? "border-sky-500/70" : "border-slate-800"} rounded px-2.5 py-1.5 text-xs">
-                        <div class="flex flex-wrap items-center gap-2">
-                          <span class="font-semibold ${esActual ? "text-sky-300" : "text-white"}">${escaparHtml(a.cod_alumno)}</span>
-                          <span class="text-slate-300">Sección: <span class="text-slate-100">${escaparHtml(a.seccion || "—")}</span></span>
-                          <span class="text-slate-400">Estado: ${escaparHtml(a.estado_calc)}</span>
-                        </div>
-                        <div class="text-[11px] text-slate-400">
-                          Ini: <span class="text-slate-200">${escaparHtml(a.mes_inicio_calc)}</span> · ${escaparHtml(a.periodo)}
-                        </div>
-                      </div>
-                    `;
-                  }).join("")
-                : `<div class="text-xs text-slate-500">Sin alumnos registrados para este corte.</div>`
-              }
-            </div>
-          </div>
-        </details>
-      `;
-
-      mostrarModal(
-        `Alumno ${codAlumno} · ${fmt.codigo} · Nivel ${niv}`,
-        resumenHtml + htmlItems + desplegableAlumnosHtml
-      );
+      mostrarModal(`Alumno ${codAlumno} · ${fmt.codigo} · Nivel ${niv}`, resumenHtml + htmlItems);
     }
 
     function renderAlumno(codAlumno) {
@@ -1729,9 +1462,7 @@
       const gOriFmt = parseGrupoId(grupoOrigen);
       const gFinFmt = parseGrupoId(grupoFinal);
       document.getElementById("hdrMeta").textContent =
-        `Grupo Original: ${grupoOrigen ? `${gOriFmt.codigo} ${gOriFmt.mes}` : "Sin grupo C1"} · ` +
-        `Grupo Vigente Final: ${grupoFinal ? `${gFinFmt.codigo} ${gFinFmt.mes}` : "—"} · ` +
-        `Periodos calc con actividad: ${periodosActivos.length}`;
+        `Grupo Original: ${grupoOrigen ? `${gOriFmt.codigo} ${gOriFmt.mes}` : "Sin grupo C1"} · Grupo Vigente Final: ${grupoFinal ? `${gFinFmt.codigo} ${gFinFmt.mes}` : "—"} · Periodos calc con actividad: ${periodosActivos.length}`;
 
       const porPeriodo = new Map();
       rows.forEach(r => {
@@ -1757,14 +1488,10 @@
         const mapKey = `${gKey}__${nKey}`;
         if (!cursosAlumnoPorGrupoNivel.has(mapKey)) cursosAlumnoPorGrupoNivel.set(mapKey, new Set());
         cursosAlumnoPorGrupoNivel.get(mapKey).add(cKey);
-
         const sec = normalizarSeccion(r.seccion);
         if (sec) {
           const secKey = `${gKey}__${nKey}__${cKey}`;
-          seccionesAlumnoPorGrupoNivelCurso.set(
-            secKey,
-            fusionarSecciones(seccionesAlumnoPorGrupoNivelCurso.get(secKey), sec)
-          );
+          seccionesAlumnoPorGrupoNivelCurso.set(secKey, fusionarSecciones(seccionesAlumnoPorGrupoNivelCurso.get(secKey), sec));
         }
       });
 
@@ -1772,19 +1499,16 @@
         const pRows = porPeriodo.get(per);
         const validRows = pRows.filter(x => Number(x.es_valido_calculo) === 1);
         const fuente = validRows.length ? validRows : pRows;
-
         const gAct = fuente.find(x => x.grupo_inicio_actual)?.grupo_inicio_actual || null;
         const nivAct = fuente.find(x => x.nivel_grupo)?.nivel_grupo || null;
         const mesCalc = fuente.map(obtenerMesInicioCalc).find(m => m && m !== "SIN_MES_INICIO") || "—";
         const estadoCalc = resolverEstadoPeriodoUnanime(fuente);
         const condCalc = fuente.map(obtenerCondicionFila).find(Boolean) || "—";
         const motivoCalc = fuente.map(x => limpiarTexto(x.motivo_ne_re_pa)).find(Boolean) || "";
-
         if (gAct) {
           if (!nivelesCursadosPorGrupo.has(gAct)) nivelesCursadosPorGrupo.set(gAct, new Set());
           if (nivAct) nivelesCursadosPorGrupo.get(gAct).add(Number(nivAct));
         }
-
         etiquetaPasoPorPeriodo.set(per, { tipo: condCalc, grupo: gAct, nivel: nivAct, mesCalc, estadoCalc, motivoCalc });
       });
 
@@ -1797,26 +1521,13 @@
         const isOrig = gid === grupoOrigen;
         const esAux = String(gid).startsWith("G_AUX_");
         const fmt = parseGrupoId(gid);
-        const tituloPanel = isOrig
-          ? `Avance del Grupo de Inicio Original: ${fmt.codigo} ${fmt.mes} (N1 → N4)`
-          : esAux
-          ? `Grupo Auxiliar · Salto #${gIdx}: ${fmt.codigo} ${fmt.mes}`
-          : `Cohorte Acoplada · Salto #${gIdx}: ${fmt.codigo} ${fmt.mes} (N1 → N4)`;
-
         const nivelesMeta = gruposData.filter(g => String(g.grupo_id) === String(gid));
         const cursadosSet = nivelesCursadosPorGrupo.get(gid) || new Set();
-
-        const nivelesAMostrar = esAux
-          ? [...new Set(nivelesMeta.map(x => Number(x.nivel_grupo)).filter(n => n > 0))].sort((a, b) => a - b)
-          : [1, 2, 3, 4];
+        const nivelesAMostrar = esAux ? [...new Set(nivelesMeta.map(x => Number(x.nivel_grupo)).filter(n => n > 0))].sort((a, b) => a - b) : [1, 2, 3, 4];
 
         const panelEl = document.createElement("div");
         panelEl.className = `border ${isOrig ? "border-sky-800/70 bg-slate-900/80" : esAux ? "border-slate-700/80 bg-slate-900/60" : "border-purple-800/60 bg-slate-900/70"} rounded-xl p-4 space-y-3`;
-
-        const tituloEl = document.createElement("div");
-        tituloEl.className = `text-sm font-semibold ${isOrig ? "text-sky-300" : esAux ? "text-slate-300" : "text-purple-300"}`;
-        tituloEl.textContent = tituloPanel;
-        panelEl.appendChild(tituloEl);
+        panelEl.innerHTML = `<div class="text-sm font-semibold ${isOrig ? "text-sky-300" : esAux ? "text-slate-300" : "text-purple-300"}">${isOrig ? `Avance del Grupo Original: ${fmt.codigo} ${fmt.mes} (N1 → N4)` : `Cohorte / Salto #${gIdx}: ${fmt.codigo} ${fmt.mes}`}</div>`;
 
         const gridEl = document.createElement("div");
         gridEl.className = `grid grid-cols-1 sm:grid-cols-2 ${nivelesAMostrar.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-2"} gap-2.5`;
@@ -1825,9 +1536,7 @@
           const mRows = nivelesMeta.filter(x => Number(x.nivel_grupo) === niv);
           const m = mRows[0] || null;
           const periodoNivel = m ? m.cod_periodo_calc : null;
-          const cursado =
-            cursadosSet.has(niv) ||
-            Boolean(periodoNivel && periodosCursadosSet.has(limpiarTexto(periodoNivel).toUpperCase()));
+          const cursado = cursadosSet.has(niv) || Boolean(periodoNivel && periodosCursadosSet.has(limpiarTexto(periodoNivel).toUpperCase()));
           const alumnosNiv = m ? Number(m.alumnos_nivel ?? m.mismos_alumnos_cohorte ?? 0) : null;
           const pctRaw = m?.pct_alumnos_ciclo ?? m?.pct_cohorte_en_nivel;
           const pctNiv = pctRaw != null ? `${Math.round(Number(pctRaw) * 100)}%` : "";
@@ -1836,74 +1545,22 @@
           mRows.forEach(item => {
             if (!item.cod_curso) return;
             const cCod = limpiarTexto(item.cod_curso).toUpperCase();
-            const secMeta = normalizarSeccion(item.seccion);
-            const secAlum = seccionesAlumnoPorGrupoNivelCurso.get(`${gid}__${niv}__${cCod}`) || "";
-            const secFinal = fusionarSecciones(secAlum, secMeta);
-
-            if (!cursosNivelMap.has(cCod)) {
-              cursosNivelMap.set(cCod, { cod_curso: cCod, seccion: secFinal, ciclo: item.ciclo_curso ?? niv, alumnos: item.alumnos_en_curso ?? "—" });
-            } else {
-              const prev = cursosNivelMap.get(cCod);
-              prev.seccion = fusionarSecciones(prev.seccion, secFinal);
-            }
+            const secFinal = fusionarSecciones(seccionesAlumnoPorGrupoNivelCurso.get(`${gid}__${niv}__${cCod}`) || "", normalizarSeccion(item.seccion));
+            if (!cursosNivelMap.has(cCod)) cursosNivelMap.set(cCod, { cod_curso: cCod, seccion: secFinal, ciclo: item.ciclo_curso ?? niv, alumnos: item.alumnos_en_curso ?? "—" });
           });
           const cursosNivelArr = [...cursosNivelMap.values()];
           const setAlumCursos = cursosAlumnoPorGrupoNivel.get(`${gid}__${niv}`) || new Set();
           const alumnosGrupoNivelMap = alumnosGrupoNivelIndex.get(`${gid}__${niv}`) || null;
 
-          const cursosNivelHtml = cursosNivelArr.length
-            ? `
-              <div class="mt-2 pt-2 border-t border-slate-800/80 space-y-1">
-                ${cursosNivelArr.slice(0, 3).map(c => {
-                  const loCurso = setAlumCursos.has(c.cod_curso);
-                  return `
-                    <div class="flex items-center justify-between text-[11px] gap-1 ${loCurso ? "text-emerald-300 font-semibold" : "text-slate-300"}">
-                      <span class="truncate">${loCurso ? "✓ " : "• "}${escaparHtml(c.cod_curso)}</span>
-                      <span class="shrink-0 ${loCurso ? "text-emerald-300" : "text-slate-400"}">${escaparHtml(c.alumnos)} al.</span>
-                    </div>
-                  `;
-                }).join("")}
-                ${cursosNivelArr.length > 3
-                  ? `<button type="button" class="btn-ver-nivel text-[11px] text-sky-400 hover:text-sky-300 font-medium pt-0.5">+ ${cursosNivelArr.length - 3} curso(s) más (ver todos)</button>`
-                  : ""}
-              </div>
-            `
-            : `<div class="text-[11px] text-slate-500 mt-2">Sin cursos registrados</div>`;
-
-          const borderCls = cursado
-            ? "border-emerald-500/70 bg-emerald-950/30"
-            : m
-            ? "border-sky-800/60 bg-slate-950/60"
-            : "border-slate-800 bg-slate-950/40 opacity-75";
-
-          const badgeHtml = cursado
-            ? `<span class="inline-block mt-1.5 text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-900/80 text-emerald-300 border border-emerald-600/50">Cursó</span>`
-            : m && !isOrig && !esAux && niv === 1
-            ? `<span class="inline-block mt-1.5 text-[11px] font-semibold px-2 py-0.5 rounded bg-purple-900/70 text-purple-200 border border-purple-500/40">Entró aquí</span>`
-            : "";
-
           const cardNiv = document.createElement("div");
-          cardNiv.className = `border ${borderCls} hover:border-sky-400/70 transition rounded-lg p-3 min-w-0 flex flex-col justify-between cursor-pointer`;
-          cardNiv.title = "Clic para ver cursos, secciones y desplegable de alumnos";
+          cardNiv.className = `border ${cursado ? "border-emerald-500/70 bg-emerald-950/30" : "border-slate-800 bg-slate-950/60"} hover:border-sky-400/70 transition rounded-lg p-3 cursor-pointer`;
           cardNiv.innerHTML = `
-            <div>
-              <div class="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">NIVEL ${niv}${niv === 1 && !esAux ? " (INICIO)" : ""}</div>
-              <div class="text-sm font-bold text-slate-100 mt-1">${periodoNivel ? escaparHtml(periodoNivel) : "Sin apertura"}</div>
-              <div class="text-xs text-slate-400 mt-0.5">${alumnosNiv !== null ? `${alumnosNiv} alumnos ${pctNiv ? `(${pctNiv})` : ""}` : "—"}</div>
-              ${badgeHtml}
-            </div>
-            ${cursosNivelHtml}
+            <div class="text-[11px] font-semibold text-slate-400 uppercase">NIVEL ${niv}</div>
+            <div class="text-sm font-bold text-slate-100 mt-1">${periodoNivel ? escaparHtml(periodoNivel) : "Sin apertura"}</div>
+            <div class="text-xs text-slate-400 mt-0.5">${alumnosNiv !== null ? `${alumnosNiv} alumnos ${pctNiv ? `(${pctNiv})` : ""}` : "—"}</div>
+            ${cursado ? `<span class="inline-block mt-1.5 text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-900/80 text-emerald-300 border border-emerald-600/50">Cursó</span>` : ""}
           `;
-
-          const abrirDetalle = () => abrirDetalleNivelGrupo(
-            codAlumno, gid, niv, esAux, isOrig, cursosNivelArr, setAlumCursos,
-            periodoNivel, alumnosNiv, pctNiv, alumnosGrupoNivelMap
-          );
-
-          cardNiv.addEventListener("click", abrirDetalle);
-          const btnVerNivel = cardNiv.querySelector(".btn-ver-nivel");
-          if (btnVerNivel) btnVerNivel.addEventListener("click", (ev) => { ev.stopPropagation(); abrirDetalle(); });
-
+          cardNiv.addEventListener("click", () => abrirDetalleNivelGrupo(codAlumno, gid, niv, esAux, isOrig, cursosNivelArr, setAlumCursos, periodoNivel, alumnosNiv, pctNiv, alumnosGrupoNivelMap));
           gridEl.appendChild(cardNiv);
         });
 
@@ -1913,108 +1570,23 @@
 
       const ltEl = document.getElementById("lineaTiempo");
       ltEl.innerHTML = "";
-
       periodosOrdenados.forEach(per => {
         const pRows = porPeriodo.get(per);
         const validRows = pRows.filter(x => Number(x.es_valido_calculo) === 1);
         const activo = validRows.length > 0;
         const infoPaso = etiquetaPasoPorPeriodo.get(per);
-        const estadoTxt = activo ? infoPaso.estadoCalc : "Excluido";
-
-        const cursosMap = new Map();
-        validRows.forEach(r => {
-          if (!r.cod_curso) return;
-          const key = limpiarTexto(r.cod_curso).toUpperCase();
-          const sec = normalizarSeccion(r.seccion);
-          const mesCurso = obtenerMesInicioCalc(r);
-          const estadoCurso = obtenerEstadoCalc(r);
-          if (!cursosMap.has(key)) {
-            cursosMap.set(key, { cod_curso: key, seccion: sec, ciclo: r.ciclo_curso ?? "—", alumnos: r.alumnos_en_curso ?? "—", promedio: r.promedio_curso ?? "—", mesInicioCalc: mesCurso, estadoCalc: estadoCurso });
-          } else {
-            const prev = cursosMap.get(key);
-            prev.seccion = fusionarSecciones(prev.seccion, sec);
-          }
-        });
-        const cursosArr = [...cursosMap.values()];
-
-        const cardCls = activo
-          ? (infoPaso.grupo === grupoOrigen ? "border-emerald-600/70 bg-emerald-950/20" : "border-purple-600/70 bg-purple-950/20")
-          : "border-slate-800 bg-slate-950/50 opacity-75";
-
-        const badgeTipoCls = infoPaso.tipo === "NE" ? "bg-emerald-900 text-emerald-200"
-          : infoPaso.tipo === "RE" ? "bg-amber-900 text-amber-200"
-          : infoPaso.tipo === "PA" ? "bg-sky-900 text-sky-200"
-          : "bg-slate-800 text-slate-300";
-
-        const cursosPreviewHtml = cursosArr.slice(0, 3).map(c => `
-          <div class="bg-slate-900/70 border border-slate-800/90 rounded px-2 py-1 space-y-0.5">
-            <div class="flex items-center justify-between gap-1 text-xs">
-              <span class="font-semibold text-white truncate">• ${escaparHtml(c.cod_curso)}</span>
-              <span class="text-[10px] text-slate-400 shrink-0">C${escaparHtml(c.ciclo)} · ${escaparHtml(c.alumnos)} al.</span>
-            </div>
-            <div class="flex items-center justify-between gap-1 text-[10px]">
-              <span class="text-sky-300 truncate">Ini: ${escaparHtml(c.mesInicioCalc)}</span>
-              <span class="text-emerald-300 font-medium truncate">${escaparHtml(c.estadoCalc)}</span>
-            </div>
-          </div>
-        `).join("");
-
-        const extraCount = cursosArr.length - 3;
         const gFmt = parseGrupoId(infoPaso.grupo);
 
         const card = document.createElement("div");
-        card.className = `border ${cardCls} hover:border-sky-400/70 transition rounded-xl p-3.5 min-w-[255px] max-w-[265px] shrink-0 flex flex-col justify-between space-y-2.5 cursor-pointer`;
+        card.className = `border ${activo ? "border-emerald-600/70 bg-emerald-950/20" : "border-slate-800 bg-slate-950/50 opacity-75"} rounded-xl p-3.5 min-w-[240px] shrink-0 space-y-1.5`;
         card.innerHTML = `
-          <div class="space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-bold text-sm text-white">${escaparHtml(per)}</span>
-              <span class="text-xs ${activo ? "text-emerald-300" : "text-slate-400"}">${activo ? "✓ " : "— "}${escaparHtml(estadoTxt)}</span>
-            </div>
-            <div class="text-xs text-slate-400">
-              ${activo && infoPaso.grupo ? `Grupo: <span class="text-slate-200">${escaparHtml(gFmt.codigo)}</span> ${infoPaso.nivel ? `· N${escaparHtml(infoPaso.nivel)}` : ""}` : "Sin grupo activo"}
-            </div>
-            <div class="text-[11px] text-slate-400">Mes inicio calc: <span class="text-slate-200">${escaparHtml(infoPaso.mesCalc)}</span></div>
-            ${activo ? `
-              <div class="flex items-center gap-1.5 text-xs pt-0.5">
-                <span class="px-1.5 py-0.5 rounded font-bold ${badgeTipoCls}">${escaparHtml(infoPaso.tipo)}</span>
-                <span class="text-slate-300">${cursosArr.length} curso(s) vál.</span>
-              </div>
-              <div class="space-y-1 pt-1 border-t border-slate-800/80">
-                ${cursosPreviewHtml || `<div class="text-xs text-slate-400">Sin detalle de cursos</div>`}
-                ${extraCount > 0 ? `<div class="text-[11px] text-slate-400">+ ${extraCount} curso(s) más</div>` : ""}
-              </div>
-            ` : `<div class="text-xs text-slate-500 pt-2">Sin matrícula válida en periodo</div>`}
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-sm text-white">${escaparHtml(per)}</span>
+            <span class="text-xs ${activo ? "text-emerald-300" : "text-slate-400"}">${escaparHtml(activo ? infoPaso.estadoCalc : "Excluido")}</span>
           </div>
-          ${cursosArr.length > 0 ? `<button type="button" class="btn-ver-cursos text-left text-xs text-sky-400 hover:text-sky-300 font-medium pt-1">Ver ${cursosArr.length} curso(s) →</button>` : ""}
+          <div class="text-xs text-slate-400">${activo && infoPaso.grupo ? `Grupo: <span class="text-slate-200">${escaparHtml(gFmt.codigo)}</span> ${infoPaso.nivel ? `· N${escaparHtml(infoPaso.nivel)}` : ""}` : "Sin grupo activo"}</div>
+          <div class="text-[11px] text-slate-400">Condición: <span class="text-slate-200 font-semibold">${escaparHtml(infoPaso.tipo)}</span> · Ini: <span class="text-sky-300">${escaparHtml(infoPaso.mesCalc)}</span></div>
         `;
-
-        const abrirDetallePeriodo = () => {
-          const htmlCursos = cursosArr.length
-            ? cursosArr.map(c => `
-                <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-800/80 border border-slate-700/70 rounded-lg px-3 py-2">
-                  <div class="space-y-0.5">
-                    <div class="flex flex-wrap items-center gap-2 text-xs">
-                      <span class="font-semibold text-white">${escaparHtml(c.cod_curso)}</span>
-                      <span class="text-slate-300">Sección: <span class="text-slate-100 font-medium">${escaparHtml(c.seccion || "—")}</span></span>
-                      <span class="text-slate-400">Ciclo ${escaparHtml(c.ciclo)}</span>
-                      <span class="text-slate-300">Estado: <span class="text-emerald-300 font-medium">${escaparHtml(c.estadoCalc)}</span></span>
-                    </div>
-                    <div class="text-xs text-sky-300">Mes inicio calc: <span class="font-semibold text-sky-200">${escaparHtml(c.mesInicioCalc)}</span></div>
-                  </div>
-                  <div class="text-xs text-slate-300 text-right">
-                    <span>${escaparHtml(c.alumnos)} al.</span>
-                    <span class="ml-2 text-slate-400">Prom: ${escaparHtml(c.promedio)}</span>
-                  </div>
-                </div>
-              `).join("")
-            : `<div class="text-xs text-slate-400">Sin cursos válidos en este periodo.</div>`;
-
-          mostrarModal(`Alumno ${codAlumno} · Periodo calc ${per} (${infoPaso.tipo})`, htmlCursos);
-        };
-
-        card.addEventListener("click", abrirDetallePeriodo);
-        const btnVer = card.querySelector(".btn-ver-cursos");
-        if (btnVer) btnVer.addEventListener("click", (ev) => { ev.stopPropagation(); abrirDetallePeriodo(); });
         ltEl.appendChild(card);
       });
     }
@@ -2042,6 +1614,17 @@
     document.getElementById("btnExportarMatrizXls").addEventListener("click", descargarExcelMatrizCantidades);
     document.getElementById("btnDescargarDataCompletaXls").addEventListener("click", descargarExcelDataCompleta);
     document.getElementById("filtroCarreraMatriz").addEventListener("change", () => renderMatrizNeRePa(false));
+
+    document.getElementById("buscarAlumnoMatriz").addEventListener("input", (e) => {
+      alumnoBuscadoMatriz = e.target.value;
+      renderMatrizNeRePa(false);
+    });
+
+    document.getElementById("btnLimpiarAlumnoMatriz").addEventListener("click", () => {
+      alumnoBuscadoMatriz = "";
+      document.getElementById("buscarAlumnoMatriz").value = "";
+      renderMatrizNeRePa(false);
+    });
 
     document.getElementById("selectAlumno").addEventListener("change", (e) => renderAlumno(e.target.value));
     document.getElementById("inputBuscar").addEventListener("input", (e) => {
