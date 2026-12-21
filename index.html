@@ -1004,7 +1004,6 @@
 
       const cursosGrupoSet = new Set(cursosNivelArr.map(c => limpiarTexto(c.cod_curso).toUpperCase()).filter(Boolean));
       const enAmbos = [...setAlumCursos].filter(c => cursosGrupoSet.has(c)).length;
-      const soloAlum = [...setAlumCursos].filter(c => !cursosGrupoSet.has(c));
       const soloGrupo = cursosNivelArr.filter(c => !setAlumCursos.has(limpiarTexto(c.cod_curso).toUpperCase()));
 
       const resumenHtml = `
@@ -1015,9 +1014,8 @@
           <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"><div class="text-[11px] text-slate-400">Alumnos nivel</div><div class="text-xs font-bold text-emerald-300 mt-0.5">${alumnosNiv !== null ? `${alumnosNiv} ${pctNiv ? `(${pctNiv})` : ""}` : "—"}</div></div>
         </div>
         <div class="flex flex-wrap gap-2 text-xs pb-1">
-          <span class="px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/60">✓ En trazabilidad y grupo: ${enAmbos}</span>
+          <span class="px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/60">✓ Cursados en este nivel: ${enAmbos}</span>
           <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700">Solo en grupo/G_AUX: ${soloGrupo.length}</span>
-          <span class="px-2 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-700/60">Solo trazabilidad (otro grupo/per): ${soloAlum.length}</span>
         </div>
       `;
 
@@ -1037,14 +1035,7 @@
           }).join("")
         : `<div class="text-xs text-slate-400">Sin cursos registrados en este nivel.</div>`;
 
-      const htmlSoloAlum = soloAlum.length
-        ? `<div class="pt-2 border-t border-slate-800 space-y-1.5">
-            <div class="text-xs font-semibold text-amber-300">Cursos en trazabilidad del alumno fuera de este grupo/nivel:</div>
-            <div class="flex flex-wrap gap-1.5">${soloAlum.map(c => `<span class="px-2 py-0.5 rounded text-xs bg-amber-950/60 text-amber-200 border border-amber-700/60">${escaparHtml(c)}</span>`).join("")}</div>
-          </div>`
-        : "";
-
-      mostrarModal(`Alumno ${codAlumno} · ${fmt.codigo} · Nivel ${niv}`, resumenHtml + htmlItems + htmlSoloAlum);
+      mostrarModal(`Alumno ${codAlumno} · ${fmt.codigo} · Nivel ${niv}`, resumenHtml + htmlItems);
     }
 
     function renderAlumno(codAlumno) {
@@ -1089,12 +1080,16 @@
 
       rows.forEach(r => {
         const gKey = limpiarTexto(r.grupo_inicio_actual), nKey = Number(r.nivel_grupo || 0), cKey = limpiarTexto(r.cod_curso).toUpperCase();
-        if (!gKey || !nKey || !cKey) return;
+        if (!gKey || !nKey) return;
         const mapKey = `${gKey}__${nKey}`;
         if (!cursosAlumnoPorGrupoNivel.has(mapKey)) cursosAlumnoPorGrupoNivel.set(mapKey, new Set());
-        cursosAlumnoPorGrupoNivel.get(mapKey).add(cKey);
+        if (cKey) cursosAlumnoPorGrupoNivel.get(mapKey).add(cKey);
+        if (Number(r.es_valido_calculo) === 1) {
+          if (!nivelesCursadosPorGrupo.has(gKey)) nivelesCursadosPorGrupo.set(gKey, new Set());
+          nivelesCursadosPorGrupo.get(gKey).add(nKey);
+        }
         const sec = normalizarSeccion(r.seccion);
-        if (sec) {
+        if (sec && cKey) {
           const secKey = `${gKey}__${nKey}__${cKey}`;
           seccionesAlumnoPorGrupoNivelCurso.set(secKey, fusionarSecciones(seccionesAlumnoPorGrupoNivelCurso.get(secKey), sec));
         }
@@ -1110,14 +1105,9 @@
         const estadoCalc = resolverEstadoPeriodoUnanime(fuente);
         const condCalc = fuente.map(obtenerCondicionFila).find(Boolean) || "—";
         const motivoCalc = fuente.map(x => limpiarTexto(x.motivo_ne_re_pa)).find(Boolean) || "";
-        if (gAct) {
-          if (!nivelesCursadosPorGrupo.has(gAct)) nivelesCursadosPorGrupo.set(gAct, new Set());
-          if (nivAct) nivelesCursadosPorGrupo.get(gAct).add(Number(nivAct));
-        }
         etiquetaPasoPorPeriodo.set(per, { tipo: condCalc, grupo: gAct, nivel: nivAct, mesCalc, estadoCalc, motivoCalc });
       });
 
-      const periodosCursadosSet = new Set(periodosActivos);
       const gruposUnicos = [...new Set([grupoOrigen, ...gruposVivos].filter(Boolean))];
       const panelGrupos = document.getElementById("panelGrupos");
       panelGrupos.innerHTML = "";
@@ -1141,12 +1131,12 @@
           const mRows = nivelesMeta.filter(x => Number(x.nivel_grupo) === niv);
           const m = mRows[0] || null;
           const periodoNivel = m ? m.cod_periodo_calc : null;
-          const cursado = cursadosSet.has(niv) || Boolean(periodoNivel && periodosCursadosSet.has(limpiarTexto(periodoNivel).toUpperCase()));
+          const setAlumCursos = cursosAlumnoPorGrupoNivel.get(`${gid}__${niv}`) || new Set();
+          const cursado = cursadosSet.has(niv) || setAlumCursos.size > 0;
           const alumnosNiv = m ? Number(m.alumnos_nivel ?? m.mismos_alumnos_cohorte ?? 0) : null;
           const pctRaw = m?.pct_alumnos_ciclo ?? m?.pct_cohorte_en_nivel;
           const pctNiv = pctRaw != null ? `${Math.round(Number(pctRaw) * 100)}%` : "";
 
-          const setAlumCursos = cursosAlumnoPorGrupoNivel.get(`${gid}__${niv}`) || new Set();
           const cursosNivelMap = new Map();
 
           mRows.forEach(item => {
@@ -1158,7 +1148,6 @@
             }
           });
 
-          // Si el alumno tiene cursos en este grupo/nivel que no vinieron en grupos_inicio, incluirlos para comparar
           setAlumCursos.forEach(cCod => {
             if (!cursosNivelMap.has(cCod)) {
               cursosNivelMap.set(cCod, {
