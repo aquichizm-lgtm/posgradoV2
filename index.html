@@ -23,7 +23,6 @@
       <div class="flex flex-wrap items-center gap-3">
         <div>
           <h1 class="text-base md:text-lg font-semibold text-slate-100">WATERFALL MAESTRÍAS 2024-2026</h1>
-          <p class="text-xs text-slate-400">Alumnos únicos · Exportación XLS de cantidades, padrón por celda y data en filas (calc / sigu, incl. 20271U)</p>
         </div>
       </div>
       <div>
@@ -593,7 +592,7 @@
         extraNoIniciadoHtml = `
           <div class="bg-violet-950/40 border border-violet-700/60 rounded-lg px-3 py-2 text-xs text-violet-100 mb-2">
             Alumnos clasificados como <span class="font-bold">RE</span> en <span class="font-bold">${escaparHtml(periodo)}</span>
-            que <span class="font-bold">no</span> figuraban en <span class="font-bold">PRIOR INTAKE (TE ${escaparHtml(meta.perPrev)})</span>
+            que <span class="font-bold">no</span> figuraban en <span class="font-bold">Enrollment Prior Intake (TE ${escaparHtml(meta.perPrev)})</span>
             (diferencia RE actual vs. prior).
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pb-2">
@@ -642,13 +641,13 @@
 
         extraDesertoresHtml = `
           <div class="bg-rose-950/40 border border-rose-700/60 rounded-lg px-3 py-2 text-xs text-rose-100 mb-2">
-            Remanente de <span class="font-bold">PRIOR INTAKE (TE ${escaparHtml(meta.perPrev)})</span> que no es
-            <span class="font-bold">EGRESADOS (+1P ${escaparHtml(periodo)})</span>, ni <span class="font-bold">RE (${escaparHtml(periodo)})</span>,
+            Remanente de <span class="font-bold">Enrollment Prior Intake (TE ${escaparHtml(meta.perPrev)})</span> que no es
+            <span class="font-bold">Graduates (-) ${escaparHtml(periodo)}</span>, ni <span class="font-bold">RE (${escaparHtml(periodo)})</span>,
             ni <span class="font-bold">NO INICIADO</span>. Resta escalar de referencia: <span class="font-bold">${meta.escalar.toLocaleString()}</span>.
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pb-2">
             <div class="bg-indigo-950/50 border border-indigo-700/60 rounded-lg p-2.5">
-              <div class="text-[11px] text-indigo-300">PRIOR INTAKE (${escaparHtml(meta.perPrev)})</div>
+              <div class="text-[11px] text-indigo-300">Enrollment Prior Intake (${escaparHtml(meta.perPrev)})</div>
               <div class="text-sm font-bold text-white mt-0.5">${meta.priorTotal.toLocaleString()}</div>
             </div>
             <div class="bg-amber-950/50 border border-amber-700/60 rounded-lg p-2.5">
@@ -656,7 +655,7 @@
               <div class="text-sm font-bold text-white mt-0.5">${meta.reEnPrior.toLocaleString()} <span class="text-[10px] font-normal text-amber-200/80">/ ${meta.reTotal.toLocaleString()}</span></div>
             </div>
             <div class="bg-rose-950/50 border border-rose-700/60 rounded-lg p-2.5">
-              <div class="text-[11px] text-rose-300">EGRESADOS quitados (en PRIOR)</div>
+              <div class="text-[11px] text-rose-300">Graduates (-) quitados (en PRIOR)</div>
               <div class="text-sm font-bold text-white mt-0.5">${meta.egEnPrior.toLocaleString()} <span class="text-[10px] font-normal text-rose-200/80">/ ${meta.egTotal.toLocaleString()}</span></div>
             </div>
             <div class="bg-violet-950/50 border border-violet-700/60 rounded-lg p-2.5">
@@ -681,7 +680,7 @@
               </div>
               <div class="bg-rose-950/30 border border-rose-700/50 rounded-lg p-2.5">
                 <div class="font-semibold text-rose-300 mb-1">
-                  EGRESADOS (+1P) en ${escaparHtml(periodo)} NO presentes en PRIOR (${meta.egFueraPriorCodigos.length})
+                  Graduates (-) en ${escaparHtml(periodo)} NO presentes en PRIOR (${meta.egFueraPriorCodigos.length})
                 </div>
                 <div class="text-[11px] text-slate-200 break-words select-all">
                   ${escaparHtml(meta.egFueraPriorCodigos.join(", ") || "—")}
@@ -690,7 +689,7 @@
               ${meta.interseccionReEgCodigos.length ? `
                 <div class="bg-rose-950/30 border border-rose-700/50 rounded-lg p-2.5">
                   <div class="font-semibold text-rose-300 mb-1">
-                    Cruce RE ∩ EGRESADOS (${meta.interseccionReEgCodigos.length})
+                    Cruce RE ∩ Graduates (-) (${meta.interseccionReEgCodigos.length})
                   </div>
                   <div class="text-[11px] text-slate-200 break-words select-all">
                     ${escaparHtml(meta.interseccionReEgCodigos.join(", "))}
@@ -701,7 +700,7 @@
           </details>
 
           <div class="pb-2">
-            <input id="filtroAlumnosModal" type="text" placeholder="Buscar código de alumno o mes_inicio_calc en desertores..."
+            <input id="filtroAlumnosModal" type="text" placeholder="Buscar código de alumno o mes_inicio_calc en Attrition (-)..."
               class="w-full bg-slate-950 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5" />
           </div>
         `;
@@ -729,7 +728,7 @@
 
         extraFueraBaseHtml = `
           <div class="bg-amber-950/40 border border-amber-700/60 rounded-lg p-2.5 text-xs text-amber-200">
-            Auditoría JSON: hay <span class="font-bold">${porAlumFuera.size}</span> alumno(s) con baja en <span class="font-mono">estado_periodo_calc</span> fuera de la base RE ∪ PA ∪ NE en ${escaparHtml(periodo)} (excluidos de INTRA y TE):
+            Auditoría JSON: hay <span class="font-bold">${porAlumFuera.size}</span> alumno(s) con baja en <span class="font-mono">estado_periodo_calc</span> fuera de la base RE ∪ PA ∪ NE en ${escaparHtml(periodo)} (excluidos de Intra period attrition (-) y Total Enrollment):
             <span class="block text-[11px] text-amber-100/90 mt-1 break-words">${escaparHtml(detalleFuera)}</span>
           </div>
         `;
@@ -827,11 +826,17 @@
       `;
 
       const tituloModal = condicion === "PRIOR_INTAKE" && periodoOrigenTe
-        ? `Detalle PRIOR INTAKE · ${periodo} (TE ${periodoOrigenTe})`
+        ? `Detalle Enrollment Prior Intake · ${periodo} (TE ${periodoOrigenTe})`
         : condicion === "NO_INICIADO"
         ? `Detalle NO INICIADO · Periodo ${periodo}`
         : condicion === "DESERTORES"
-        ? `Detalle DESERTORES · Periodo ${periodo}`
+        ? `Detalle Attrition (-) · Periodo ${periodo}`
+        : condicion === "EGRESADOS"
+        ? `Detalle Graduates (-) · Periodo ${periodo}`
+        : condicion === "INTRA"
+        ? `Detalle Intra period attrition (-) · Periodo ${periodo}`
+        : condicion === "TE"
+        ? `Detalle Total Enrollment · Periodo ${periodo}`
         : `Detalle ${condicion} · Periodo ${periodo}`;
 
       mostrarModal(
@@ -1121,15 +1126,16 @@
         matrizExport: {
           periodos: periodos24_26,
           filas: [
-            { condicion: "PRIOR_INTAKE", formulaRef: "TE(n-1)", valores: priorArr, registros: periodos24_26.map((p, i) => (teFilasPorPeriodo.get(i === 0 ? correrPeriodoAnterior(p) : periodos24_26[i - 1]) || []).length) },
-            { condicion: "EGRESADOS", formulaRef: "desplazado +1P", valores: egresadosArr, registros: periodos24_26.map(p => (egresadosPorPeriodoCorrido.get(p) || []).length) },
-            { condicion: "DESERTORES", formulaRef: "PRIOR - EG - RE - NO_INICIADO", valores: desertoresArr, registros: periodos24_26.map(p => (desertoresFilasPorPeriodo.get(p) || []).length) },
+            { condicion: "Enrollment Prior Intake", formulaRef: "TE(n-1)", valores: priorArr, registros: periodos24_26.map((p, i) => (teFilasPorPeriodo.get(i === 0 ? correrPeriodoAnterior(p) : periodos24_26[i - 1]) || []).length) },
+            { condicion: "Graduates (-)", formulaRef: "desplazado +1P", valores: egresadosArr, registros: periodos24_26.map(p => (egresadosPorPeriodoCorrido.get(p) || []).length) },
+            { condicion: "Attrition (-)", formulaRef: "PRIOR - EG - RE - NO_INICIADO", valores: desertoresArr, registros: periodos24_26.map(p => (desertoresFilasPorPeriodo.get(p) || []).length) },
             { condicion: "NO_INICIADO", formulaRef: "RE(p) fuera de PRIOR", valores: noIniciadoArr, registros: periodos24_26.map(p => (noIniciadoFilasPorPeriodo.get(p) || []).length) },
             { condicion: "RE", formulaRef: "base", valores: obtenerValoresCond("RE"), registros: obtenerRegistrosCond("RE") },
             { condicion: "PA", formulaRef: "base", valores: obtenerValoresCond("PA"), registros: obtenerRegistrosCond("PA") },
             { condicion: "NE", formulaRef: "base", valores: obtenerValoresCond("NE"), registros: obtenerRegistrosCond("NE") },
-            { condicion: "INTRA", formulaRef: "bajas en base", valores: intraArr, registros: periodos24_26.map(p => (intraFilasPorPeriodo.get(p) || []).length) },
-            { condicion: "TE", formulaRef: "(NE+RE+PA)-INTRA", valores: teArr, registros: periodos24_26.map(p => (teFilasPorPeriodo.get(p) || []).length) },
+            { condicion: "Peak Enrollment", formulaRef: "RE + PA + NE", valores: peakArr, registros: [] },
+            { condicion: "Intra period attrition (-)", formulaRef: "bajas en base", valores: intraArr, registros: periodos24_26.map(p => (intraFilasPorPeriodo.get(p) || []).length) },
+            { condicion: "Total Enrollment", formulaRef: "(NE+RE+PA)-INTRA", valores: teArr, registros: periodos24_26.map(p => (teFilasPorPeriodo.get(p) || []).length) },
             { condicion: "Graduates % (-)", formulaRef: "EG / PRIOR", valores: graduatesPctArr.map(v => Number(v.toFixed(4))), registros: [] },
             { condicion: "Gross attrition % (-)", formulaRef: "(DES / PRIOR) + (INTRA / PEAK)", valores: grossAttritionPctArr.map(v => Number(v.toFixed(4))), registros: [] },
             { condicion: "Positive attrition % (+)", formulaRef: "PA / PRIOR", valores: positiveAttritionPctArr.map(v => Number(v.toFixed(4))), registros: [] },
@@ -1160,10 +1166,10 @@
           PA: <strong>${totalPorCondicionAlumnos.get("PA").size.toLocaleString()}</strong>
         </span>
         <span class="px-2.5 py-1.5 rounded-lg bg-rose-950/80 border border-rose-800/60 text-xs text-rose-300">
-          EGRESADOS (+1P): <strong>${todosAlumnosEgresados.size.toLocaleString()}</strong>
+          Graduates (-): <strong>${todosAlumnosEgresados.size.toLocaleString()}</strong>
         </span>
         <span class="px-2.5 py-1.5 rounded-lg bg-rose-950/80 border border-rose-800/60 text-xs text-rose-300">
-          INTRA: <strong>${todosAlumnosIntraEnBase.size.toLocaleString()}</strong>
+          Intra period attrition (-): <strong>${todosAlumnosIntraEnBase.size.toLocaleString()}</strong>
         </span>
       `;
 
@@ -1183,7 +1189,7 @@
       const theadHtml = `
         <thead class="bg-slate-950/90 text-slate-300 border-b border-slate-800">
           <tr>
-            <th class="py-3 px-3.5 font-semibold sticky left-0 bg-slate-950 z-10 border-r border-slate-800 min-w-[215px]">Condición</th>
+            <th class="py-3 px-3.5 font-semibold sticky left-0 bg-slate-950 z-10 border-r border-slate-800 min-w-[230px]">Condición</th>
             ${periodos24_26.map(p => `<th class="py-3 px-3 font-semibold text-center whitespace-nowrap border-r border-slate-800/60 min-w-[116px]">${escaparHtml(p)}</th>`).join("")}
           </tr>
         </thead>
@@ -1191,8 +1197,8 @@
 
       const filaPriorHtml = `
         <tr class="border-b border-slate-800/70 bg-indigo-950/20">
-          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
-            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs bg-indigo-950 text-indigo-300 border-indigo-700/60">PRIOR INTAKE</span>
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-indigo-300">
+            Enrollment Prior Intake
           </td>
           ${periodos24_26.map((per, idx) => {
             const perPrev = idx === 0 ? correrPeriodoAnterior(per) : periodos24_26[idx - 1];
@@ -1208,7 +1214,7 @@
                   per,
                   perRef: perPrev,
                   titulo: val.toLocaleString(),
-                  titleAttr: `Ver alumnos de PRIOR INTAKE en ${per} (TE de ${perPrev} · ${filasPrevTe.length.toLocaleString()} reg.)`,
+                  titleAttr: `Ver alumnos de Enrollment Prior Intake en ${per} (TE de ${perPrev} · ${filasPrevTe.length.toLocaleString()} reg.)`,
                   btnCls: "bg-indigo-950/45 hover:bg-indigo-900/65 border-indigo-700/60 hover:border-indigo-400/70",
                   mainCls: "text-indigo-200 group-hover:text-white",
                   subCls: "text-indigo-300/80",
@@ -1222,8 +1228,8 @@
 
       const filaEgresadosHtml = `
         <tr class="border-b border-slate-800/70 bg-rose-950/15 hover:bg-rose-950/25">
-          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
-            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs bg-rose-950 text-rose-300 border-rose-700/60">EGRESADOS (+1P)</span>
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-rose-300">
+            Graduates (-)
           </td>
           ${periodos24_26.map((per, idx) => {
             const filasEg = egresadosPorPeriodoCorrido.get(per) || [];
@@ -1238,7 +1244,7 @@
                   cond: "EGRESADOS",
                   per,
                   titulo: cantEg.toLocaleString(),
-                  titleAttr: `Egresados desplazados +1 periodo hacia ${per} · Con curso en ${d.perAnterior}: ${d.conCursoPrev.size} · Sin curso: ${d.sinCursoPrev.size}`,
+                  titleAttr: `Graduates (-) desplazados +1 periodo hacia ${per} · Con curso en ${d.perAnterior}: ${d.conCursoPrev.size} · Sin curso: ${d.sinCursoPrev.size}`,
                   btnCls: "bg-rose-950/45 hover:bg-rose-900/65 border-rose-700/60 hover:border-rose-400/70",
                   mainCls: "text-rose-200 group-hover:text-white",
                   subCls: "text-rose-300/80",
@@ -1252,8 +1258,8 @@
 
       const filaDesertoresHtml = `
         <tr class="border-b border-slate-800/70 bg-rose-950/15">
-          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
-            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs bg-rose-950 text-rose-300 border-rose-700/60">DESERTORES</span>
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-rose-300">
+            Attrition (-)
           </td>
           ${periodos24_26.map((per, idx) => {
             const perPrev = idx === 0 ? correrPeriodoAnterior(per) : periodos24_26[idx - 1];
@@ -1268,7 +1274,7 @@
                   cond: "DESERTORES",
                   per,
                   titulo: cant.toLocaleString(),
-                  titleAttr: `Remanente de PRIOR INTAKE (${perPrev}) sin EGRESADOS, RE ni NO INICIADO`,
+                  titleAttr: `Remanente de Enrollment Prior Intake (${perPrev}) sin Graduates (-), RE ni NO INICIADO`,
                   btnCls: "bg-rose-950/45 hover:bg-rose-900/65 border-rose-700/60 hover:border-rose-400/70",
                   mainCls: "text-rose-200 group-hover:text-white",
                   subCls: "text-rose-300/80",
@@ -1297,7 +1303,7 @@
                   cond: "NO_INICIADO",
                   per,
                   titulo: cant.toLocaleString(),
-                  titleAttr: `RE de ${per} que no están en PRIOR INTAKE (${perPrev})`,
+                  titleAttr: `RE de ${per} que no están en Enrollment Prior Intake (${perPrev})`,
                   btnCls: "bg-violet-950/40 hover:bg-violet-900/60 border-violet-700/60 hover:border-violet-400/70",
                   mainCls: "text-violet-200 group-hover:text-white",
                   subCls: "text-violet-300/80",
@@ -1351,10 +1357,34 @@
         `;
       }).join("");
 
+      const filaPeakHtml = `
+        <tr class="border-b border-slate-800/70 bg-slate-950/50">
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs text-slate-200">
+            Peak Enrollment
+          </td>
+          ${periodos24_26.map((per, idx) => `
+            <td class="py-2 px-2 text-center border-r border-slate-800/50">
+              ${renderTarjetaMatrizHtml({
+                cond: "PEAK_ENROLLMENT",
+                per,
+                titulo: peakArr[idx].toLocaleString(),
+                titleAttr: `Peak Enrollment · ${per}: RE + PA + NE`,
+                btnCls: "",
+                mainCls: "text-slate-100",
+                subCls: "",
+                dlCls: "",
+                sinXls: true,
+                sinRecuadro: true,
+              })}
+            </td>
+          `).join("")}
+        </tr>
+      `;
+
       const filaIntraHtml = `
         <tr class="border-b border-slate-800/70 hover:bg-slate-900/40">
-          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-bold">
-            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs bg-rose-950/80 text-rose-300 border-rose-700/60">INTRA</span>
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-rose-300">
+            Intra period attrition (-)
           </td>
           ${periodos24_26.map((per, idx) => {
             const cantIntra = intraArr[idx];
@@ -1381,8 +1411,8 @@
 
       const filaTeHtml = `
         <tr class="bg-slate-950/90 border-t border-slate-700 font-semibold text-slate-200">
-          <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800">
-            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs bg-emerald-950 text-emerald-300 border-emerald-700/60">TE</span>
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs text-emerald-300">
+            Total Enrollment
           </td>
           ${periodos24_26.map((per, idx) => {
             const te = teArr[idx];
@@ -1392,7 +1422,7 @@
                   cond: "TE",
                   per,
                   titulo: te.toLocaleString(),
-                  titleAttr: `Ver alumnos únicos de TE en ${per}`,
+                  titleAttr: `Ver alumnos únicos de Total Enrollment en ${per}`,
                   btnCls: "bg-emerald-950/40 hover:bg-emerald-900/60 border-emerald-700/60 hover:border-emerald-400/70",
                   mainCls: "text-emerald-200 group-hover:text-white",
                   subCls: "text-emerald-300/80",
@@ -1410,28 +1440,28 @@
           textCls: "text-slate-200",
           mainCls: "text-slate-100",
           vals: graduatesPctArr,
-          tip: "Egresados (+1P) / PRIOR INTAKE",
+          tip: "Graduates (-) / Enrollment Prior Intake",
         },
         {
           label: "Gross attrition % (-)",
           textCls: "text-rose-300",
           mainCls: "text-rose-200",
           vals: grossAttritionPctArr,
-          tip: "(DESERTORES / PRIOR INTAKE) + (INTRA / Peak Enrollment)",
+          tip: "(Attrition (-) / Enrollment Prior Intake) + (Intra period attrition (-) / Peak Enrollment)",
         },
         {
           label: "Positive attrition % (+)",
           textCls: "text-sky-300",
           mainCls: "text-sky-200",
           vals: positiveAttritionPctArr,
-          tip: "PA / PRIOR INTAKE",
+          tip: "PA / Enrollment Prior Intake",
         },
         {
           label: "Net attrition % (-)",
           textCls: "text-amber-300",
           mainCls: "text-amber-200",
           vals: netAttritionPctArr,
-          tip: "((PA + DESERTORES) / PRIOR INTAKE) + (INTRA / Peak Enrollment)",
+          tip: "((PA + Attrition (-)) / Enrollment Prior Intake) + (Intra period attrition (-) / Peak Enrollment)",
         },
       ];
 
@@ -1461,7 +1491,7 @@
 
       tabla.innerHTML =
         theadHtml +
-        `<tbody>${filaPriorHtml}${filaEgresadosHtml}${filaDesertoresHtml}${filaNoIniciadoHtml}${filasNeRePaHtml}${filaIntraHtml}${filaTeHtml}${filasRatiosHtml}</tbody>`;
+        `<tbody>${filaPriorHtml}${filaEgresadosHtml}${filaDesertoresHtml}${filaNoIniciadoHtml}${filasNeRePaHtml}${filaPeakHtml}${filaIntraHtml}${filaTeHtml}${filasRatiosHtml}</tbody>`;
 
       const obtenerFilasCeldaMatriz = (cond, per, perRef) => {
         if (cond === "EGRESADOS") return egresadosPorPeriodoCorrido.get(per) || [];
@@ -1475,7 +1505,7 @@
 
       tabla.querySelectorAll(".btn-celda-ne-re-pa").forEach(btn => {
         const cond = btn.getAttribute("data-cond");
-        if (cond?.startsWith("RATIO_")) return;
+        if (cond?.startsWith("RATIO_") || cond === "PEAK_ENROLLMENT") return;
         btn.addEventListener("click", () => {
           const per = btn.getAttribute("data-per");
           const perRef = btn.getAttribute("data-per-ref");
