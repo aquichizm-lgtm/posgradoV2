@@ -20,13 +20,20 @@
 
     <!-- Barra superior -->
     <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
-      <div class="flex flex-wrap items-center gap-3">
-        <div>
-          <h1 class="text-base md:text-lg font-semibold text-slate-100">WATERFALL MAESTRÍAS 2024-2026</h1>
-        </div>
-      </div>
       <div>
-        <span id="estadoCarga" class="inline-flex items-center px-3 py-2 rounded-lg text-xs font-medium bg-slate-800/80 text-slate-300 border border-slate-700">Cargando JSON...</span>
+        <h1 class="text-base md:text-lg font-semibold text-slate-100">WATERFALL MAESTRÍAS 2024-2026</h1>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnExportarMatrizXls" type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-500/60 transition cursor-pointer"
+          title="Descargar Excel con todas las cantidades numéricas de la matriz para calcular">
+          Exportar matriz (XLS)
+        </button>
+        <button id="btnDescargarDataCompletaXls" type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-700 hover:bg-sky-600 text-white border border-sky-500/60 transition cursor-pointer"
+          title="Descargar Excel con periodos y meses de inicio (calc y sigu, incl. 20271U) en filas">
+          Descargar data completa (XLS)
+        </button>
       </div>
     </div>
 
@@ -35,28 +42,11 @@
       <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-4">
         <div class="flex flex-wrap items-end gap-3">
           <div>
-            <label class="block text-xs text-slate-400 mb-1">Grado</label>
-            <select id="filtroGradoMatriz" class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5">
-              <option value="__ALL__">Todos</option>
-            </select>
-          </div>
-          <div>
             <label class="block text-xs text-slate-400 mb-1">Carrera / Programa</label>
-            <select id="filtroCarreraMatriz" class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5 max-w-[260px]">
+            <select id="filtroCarreraMatriz" class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5 max-w-[360px]">
               <option value="__ALL__">Todas</option>
             </select>
           </div>
-          <button id="btnExportarMatrizXls" type="button"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-500/60 transition cursor-pointer"
-            title="Descargar Excel con todas las cantidades numéricas de la matriz para calcular">
-            Exportar matriz (XLS)
-          </button>
-          <button id="btnDescargarDataCompletaXls" type="button"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-700 hover:bg-sky-600 text-white border border-sky-500/60 transition cursor-pointer"
-            title="Descargar Excel con periodos y meses de inicio (calc y sigu, incl. 20271U) en filas">
-            Descargar data completa (XLS)
-          </button>
-          <div id="resumenKpisMatriz" class="flex flex-wrap items-center gap-2"></div>
         </div>
 
         <div id="mensajeError" class="hidden text-xs text-amber-300 bg-amber-950/50 border border-amber-700/60 rounded-lg px-3 py-2"></div>
@@ -192,14 +182,6 @@
       return ["NE", "RE", "PA"].includes(raw) ? raw : null;
     };
 
-    function actualizarEstadoCarga(texto, ok = true) {
-      const el = document.getElementById("estadoCarga");
-      el.textContent = texto;
-      el.className = ok
-        ? "inline-flex items-center px-3 py-2 rounded-lg text-xs font-medium bg-slate-800 text-emerald-300 border border-emerald-800/60"
-        : "inline-flex items-center px-3 py-2 rounded-lg text-xs font-medium bg-amber-950/70 text-amber-300 border border-amber-700/60";
-    }
-
     function mostrarModal(titulo, htmlCuerpo) {
       document.getElementById("modalTitulo").textContent = titulo;
       document.getElementById("modalCuerpo").innerHTML = htmlCuerpo;
@@ -220,17 +202,8 @@
     }
 
     function poblarFiltrosMatriz() {
-      const selGrado = document.getElementById("filtroGradoMatriz");
       const selCarrera = document.getElementById("filtroCarreraMatriz");
-
-      const prevGrado = selGrado.value || "__ALL__";
       const prevCarrera = selCarrera.value || "__ALL__";
-
-      const grados = [...new Set(
-        baseData
-          .map(r => limpiarTexto(r.grado_norm || r.cod_grado_sigu))
-          .filter(Boolean)
-      )].sort();
 
       const carreras = [...new Set(
         baseData
@@ -238,20 +211,13 @@
           .filter(Boolean)
       )].sort();
 
-      selGrado.innerHTML = `<option value="__ALL__">Todos</option>` +
-        grados.map(g => `<option value="${escaparHtml(g)}">${escaparHtml(g)}</option>`).join("");
       selCarrera.innerHTML = `<option value="__ALL__">Todas</option>` +
         carreras.map(c => `<option value="${escaparHtml(c)}">${escaparHtml(c)}</option>`).join("");
 
-      if ([...selGrado.options].some(o => o.value === prevGrado)) selGrado.value = prevGrado;
       if ([...selCarrera.options].some(o => o.value === prevCarrera)) selCarrera.value = prevCarrera;
     }
 
-    function pasaFiltroGradoCarrera(r, fGrado, fCarrera) {
-      if (fGrado !== "__ALL__") {
-        const g = limpiarTexto(r.grado_norm || r.cod_grado_sigu);
-        if (g !== fGrado) return false;
-      }
+    function pasaFiltroCarrera(r, fCarrera) {
       if (fCarrera !== "__ALL__") {
         const c = limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu);
         if (c !== fCarrera) return false;
@@ -332,9 +298,8 @@
 
       XLSX.utils.book_append_sheet(wb, ws, "Detalle");
 
-      const fGrado = limpiarTexto(document.getElementById("filtroGradoMatriz")?.value || "Todos");
       const fCarrera = limpiarTexto(document.getElementById("filtroCarreraMatriz")?.value || "Todas");
-      const tagFiltro = (fGrado !== "__ALL__" || fCarrera !== "__ALL__") ? "_filtrado" : "";
+      const tagFiltro = fCarrera !== "__ALL__" ? "_filtrado" : "";
       const nombreArchivo = `${condicion}_${periodo}${tagFiltro}.xlsx`;
 
       XLSX.writeFile(wb, nombreArchivo);
@@ -375,9 +340,8 @@
       const wsDetalle = XLSX.utils.json_to_sheet(registrosMeta);
       XLSX.utils.book_append_sheet(wb, wsDetalle, "Detalle_Registros");
 
-      const fGrado = limpiarTexto(document.getElementById("filtroGradoMatriz")?.value || "Todos");
       const fCarrera = limpiarTexto(document.getElementById("filtroCarreraMatriz")?.value || "Todas");
-      const tagFiltro = (fGrado !== "__ALL__" || fCarrera !== "__ALL__") ? "_filtrado" : "";
+      const tagFiltro = fCarrera !== "__ALL__" ? "_filtrado" : "";
       XLSX.writeFile(wb, `Matriz_Cantidades_2024_2026${tagFiltro}.xlsx`);
     }
 
@@ -454,9 +418,8 @@
       const ws = XLSX.utils.json_to_sheet(filasSalida, { header: headers });
       XLSX.utils.book_append_sheet(wb, ws, "Data_Completa_Filas");
 
-      const fGrado = limpiarTexto(document.getElementById("filtroGradoMatriz")?.value || "Todos");
       const fCarrera = limpiarTexto(document.getElementById("filtroCarreraMatriz")?.value || "Todas");
-      const tagFiltro = (fGrado !== "__ALL__" || fCarrera !== "__ALL__") ? "_filtrado" : "";
+      const tagFiltro = fCarrera !== "__ALL__" ? "_filtrado" : "";
       XLSX.writeFile(wb, `Data_Alumnos_Matriz_2024_20271U${tagFiltro}.xlsx`);
     }
 
@@ -603,7 +566,7 @@
             </div>
             <div class="bg-sky-950/50 border border-sky-700/60 rounded-lg p-2.5">
               <div class="text-[11px] text-sky-300">Positive Attrition Total (PA) (${escaparHtml(perRef)})</div>
-              <div class="text-sm font-bold text-white mt-0.5">${paSet.size.toLocaleString()}</div>
+              <div class="text-sm font-bold text-white mt-0.5">${paSet.toLocaleString()}</div>
             </div>
             <div class="bg-rose-950/50 border border-rose-700/60 rounded-lg p-2.5">
               <div class="text-[11px] text-rose-300">Excluidos Intra period attrition (-)</div>
@@ -900,13 +863,12 @@
 
     function renderMatrizNeRePa(actualizarOpciones = false) {
       if (actualizarOpciones) poblarFiltrosMatriz();
-      const fGrado = document.getElementById("filtroGradoMatriz").value;
       const fCarrera = document.getElementById("filtroCarreraMatriz").value;
 
       const filasBaseFiltradas = baseData.filter(r => {
         const alum = limpiarTexto(r.cod_alumno);
         if (!alum) return false;
-        return pasaFiltroGradoCarrera(r, fGrado, fCarrera);
+        return pasaFiltroCarrera(r, fCarrera);
       });
 
       const cursosPorPeriodoMap = construirMapaAlumnosConCursoPorPeriodo(filasBaseFiltradas);
@@ -973,7 +935,6 @@
       });
 
       const tabla = document.getElementById("tablaMatrizNeRePa");
-      const kpiWrap = document.getElementById("resumenKpisMatriz");
 
       const periodosCalc = [...new Set([
         ...filasCondCalc.map(obtenerPeriodoFila).filter(Boolean),
@@ -1010,33 +971,6 @@
       const periodos24_26 = periodosCalc.filter(per => {
         const anio = extraerAnioPeriodo(per);
         return anio !== null && anio >= 2024 && anio <= 2026;
-      });
-
-      const filasCondVisible = filasCondCalc.filter(r => {
-        const anio = extraerAnioPeriodo(obtenerPeriodoFila(r));
-        return anio !== null && anio >= 2024 && anio <= 2026;
-      });
-
-      const totalPorCondicionAlumnos = new Map();
-      condiciones.forEach(c => totalPorCondicionAlumnos.set(c, new Set()));
-      filasCondVisible.forEach(r => {
-        const cond = obtenerCondicionFila(r);
-        const alum = limpiarTexto(r.cod_alumno);
-        if (cond && alum) totalPorCondicionAlumnos.get(cond).add(alum);
-      });
-
-      const todosAlumnosEgresados = new Set();
-      periodos24_26.forEach(per => {
-        const arr = egresadosPorPeriodoCorrido.get(per) || [];
-        arr.forEach(r => {
-          const alum = limpiarTexto(r.cod_alumno);
-          if (alum) todosAlumnosEgresados.add(alum);
-        });
-      });
-
-      const todosAlumnosIntraEnBase = new Set();
-      periodos24_26.forEach(per => {
-        (intraPorPeriodo.get(per) || new Set()).forEach(a => todosAlumnosIntraEnBase.add(a));
       });
 
       const priorArr = [];
@@ -1196,27 +1130,6 @@
           intraMap: intraPorPeriodo,
         },
       };
-
-      kpiWrap.innerHTML = `
-        <span class="px-2.5 py-1.5 rounded-lg bg-slate-800/90 border border-slate-700 text-xs text-slate-200">
-          Periodos: <strong class="text-white">${periodos24_26.length}</strong>
-        </span>
-        <span class="px-2.5 py-1.5 rounded-lg bg-emerald-950/80 border border-emerald-800/60 text-xs text-emerald-300">
-          NE: <strong>${totalPorCondicionAlumnos.get("NE").size.toLocaleString()}</strong>
-        </span>
-        <span class="px-2.5 py-1.5 rounded-lg bg-amber-950/80 border border-amber-800/60 text-xs text-amber-300">
-          RE: <strong>${totalPorCondicionAlumnos.get("RE").size.toLocaleString()}</strong>
-        </span>
-        <span class="px-2.5 py-1.5 rounded-lg bg-sky-950/80 border border-sky-800/60 text-xs text-sky-300">
-          PA: <strong>${totalPorCondicionAlumnos.get("PA").size.toLocaleString()}</strong>
-        </span>
-        <span class="px-2.5 py-1.5 rounded-lg bg-rose-950/80 border border-rose-800/60 text-xs text-rose-300">
-          Graduates (-): <strong>${todosAlumnosEgresados.size.toLocaleString()}</strong>
-        </span>
-        <span class="px-2.5 py-1.5 rounded-lg bg-rose-950/80 border border-rose-800/60 text-xs text-rose-300">
-          Intra period attrition (-): <strong>${todosAlumnosIntraEnBase.size.toLocaleString()}</strong>
-        </span>
-      `;
 
       if (!periodos24_26.length) {
         tabla.innerHTML = `
@@ -1590,7 +1503,6 @@
 
     document.getElementById("btnExportarMatrizXls").addEventListener("click", descargarExcelMatrizCantidades);
     document.getElementById("btnDescargarDataCompletaXls").addEventListener("click", descargarExcelDataCompleta);
-    document.getElementById("filtroGradoMatriz").addEventListener("change", () => renderMatrizNeRePa(false));
     document.getElementById("filtroCarreraMatriz").addEventListener("change", () => renderMatrizNeRePa(false));
 
     async function cargarPartesPorPrefijo(prefijo, listaManifest = null) {
@@ -1627,7 +1539,6 @@
     }
 
     async function init() {
-      actualizarEstadoCarga("Cargando JSON...", true);
       const errBox = document.getElementById("mensajeError");
       try {
         let manifest = null;
@@ -1641,12 +1552,9 @@
         const datosBase = await cargarPartesPorPrefijo("base_actualizada", manifest?.base_actualizada);
         baseData = datosBase;
 
-        const alumnos = new Set(baseData.map(r => limpiarTexto(r.cod_alumno)).filter(Boolean));
-        actualizarEstadoCarga(`${baseData.length.toLocaleString()} filas · ${alumnos.size.toLocaleString()} alumnos`, true);
         errBox.classList.add("hidden");
         renderMatrizNeRePa(true);
       } catch (err) {
-        actualizarEstadoCarga("Error al cargar JSON", false);
         errBox.textContent = `No se pudieron cargar los archivos JSON desde la carpeta del proyecto (${err.message}).`;
         errBox.classList.remove("hidden");
       }
