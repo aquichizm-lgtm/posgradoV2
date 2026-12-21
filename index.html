@@ -1412,7 +1412,7 @@
       const filasRatiosDef = [
         {
           label: "Graduates % (-)",
-          badgeCls: "bg-slate-800 text-slate-200 border-slate-600/70",
+          textCls: "text-slate-200",
           btnCls: "bg-slate-900/85 border-slate-700/70",
           mainCls: "text-slate-100",
           vals: graduatesPctArr,
@@ -1420,7 +1420,7 @@
         },
         {
           label: "Gross attrition % (-)",
-          badgeCls: "bg-rose-950/70 text-rose-200 border-rose-700/60",
+          textCls: "text-rose-300",
           btnCls: "bg-rose-950/30 border-rose-800/60",
           mainCls: "text-rose-200",
           vals: grossAttritionPctArr,
@@ -1428,7 +1428,7 @@
         },
         {
           label: "Positive attrition % (+)",
-          badgeCls: "bg-sky-950/70 text-sky-200 border-sky-700/60",
+          textCls: "text-sky-300",
           btnCls: "bg-sky-950/30 border-sky-800/60",
           mainCls: "text-sky-200",
           vals: positiveAttritionPctArr,
@@ -1436,7 +1436,7 @@
         },
         {
           label: "Net attrition % (-)",
-          badgeCls: "bg-amber-950/70 text-amber-200 border-amber-700/60",
+          textCls: "text-amber-300",
           btnCls: "bg-amber-950/30 border-amber-800/60",
           mainCls: "text-amber-200",
           vals: netAttritionPctArr,
@@ -1446,8 +1446,8 @@
 
       const filasRatiosHtml = filasRatiosDef.map(rDef => `
         <tr class="border-b border-slate-800/70 bg-slate-950/60">
-          <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-bold">
-            <span class="inline-flex items-center px-2.5 py-1 rounded border text-xs ${rDef.badgeCls}">${escaparHtml(rDef.label)}</span>
+          <td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs ${rDef.textCls}">
+            ${escaparHtml(rDef.label)}
           </td>
           ${periodos24_26.map((per, idx) => `
             <td class="py-2 px-2 text-center border-r border-slate-800/50">
