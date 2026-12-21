@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Matriz NE · RE · PA (2024–2026)</title>
+  <title>WATERFALL MAESTRÍAS 2024-2026</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <style>
@@ -22,7 +22,7 @@
     <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
       <div class="flex flex-wrap items-center gap-3">
         <div>
-          <h1 class="text-base md:text-lg font-semibold text-slate-100">Matriz NE · RE · PA / Egresados por Periodo (2024–2026)</h1>
+          <h1 class="text-base md:text-lg font-semibold text-slate-100">WATERFALL MAESTRÍAS 2024-2026</h1>
           <p class="text-xs text-slate-400">Alumnos únicos · Exportación XLS de cantidades, padrón por celda y data en filas (calc / sigu, incl. 20271U)</p>
         </div>
       </div>
@@ -34,42 +34,30 @@
     <!-- VISTA ÚNICA: MATRIZ NE / RE / PA (2024 - 2026) -->
     <div id="vistaMatrizNeRePa" class="space-y-4">
       <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="max-w-3xl">
-            <p class="text-xs text-slate-400">
-              Egresados desplazados +1 periodo (ej. <span class="text-slate-200 font-medium">20252U → 20253U</span>).
-              <span class="text-slate-200 font-medium">PRIOR INTAKE</span> = TE del periodo anterior (n−1; en 20241U usa TE 20233U sin mostrarlo) ·
-              <span class="text-slate-200 font-medium">DESERTORES</span> = PRIOR − EGRESADOS − RE − NO INICIADO ·
-              <span class="text-slate-200 font-medium">NO INICIADO</span> = RE(p) fuera de PRIOR ·
-              <span class="text-slate-200 font-medium">INTRA</span> = bajas en base (RE ∪ PA ∪ NE) ·
-              <span class="text-slate-200 font-medium">TE</span> = (NE + RE + PA) − INTRA.
-            </p>
+        <div class="flex flex-wrap items-end gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Grado</label>
+            <select id="filtroGradoMatriz" class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5">
+              <option value="__ALL__">Todos</option>
+            </select>
           </div>
-          <div class="flex flex-wrap items-end gap-3">
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Grado</label>
-              <select id="filtroGradoMatriz" class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5">
-                <option value="__ALL__">Todos</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs text-slate-400 mb-1">Carrera / Programa</label>
-              <select id="filtroCarreraMatriz" class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5 max-w-[260px]">
-                <option value="__ALL__">Todas</option>
-              </select>
-            </div>
-            <button id="btnExportarMatrizXls" type="button"
-              class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-500/60 transition cursor-pointer"
-              title="Descargar Excel con todas las cantidades numéricas de la matriz para calcular">
-              Exportar matriz (XLS)
-            </button>
-            <button id="btnDescargarDataCompletaXls" type="button"
-              class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-700 hover:bg-sky-600 text-white border border-sky-500/60 transition cursor-pointer"
-              title="Descargar Excel con periodos y meses de inicio (calc y sigu, incl. 20271U) en filas">
-              Descargar data completa (XLS)
-            </button>
-            <div id="resumenKpisMatriz" class="flex flex-wrap items-center gap-2"></div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">Carrera / Programa</label>
+            <select id="filtroCarreraMatriz" class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5 max-w-[260px]">
+              <option value="__ALL__">Todas</option>
+            </select>
           </div>
+          <button id="btnExportarMatrizXls" type="button"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 hover:bg-emerald-600 text-white border border-emerald-500/60 transition cursor-pointer"
+            title="Descargar Excel con todas las cantidades numéricas de la matriz para calcular">
+            Exportar matriz (XLS)
+          </button>
+          <button id="btnDescargarDataCompletaXls" type="button"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-700 hover:bg-sky-600 text-white border border-sky-500/60 transition cursor-pointer"
+            title="Descargar Excel con periodos y meses de inicio (calc y sigu, incl. 20271U) en filas">
+            Descargar data completa (XLS)
+          </button>
+          <div id="resumenKpisMatriz" class="flex flex-wrap items-center gap-2"></div>
         </div>
 
         <div id="mensajeError" class="hidden text-xs text-amber-300 bg-amber-950/50 border border-amber-700/60 rounded-lg px-3 py-2"></div>
