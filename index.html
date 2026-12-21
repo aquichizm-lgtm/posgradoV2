@@ -23,7 +23,7 @@
       <div class="flex flex-wrap items-center gap-3">
         <div>
           <h1 class="text-base md:text-lg font-semibold text-slate-100">Matriz NE · RE · PA / Egresados por Periodo (2024–2026)</h1>
-          <p class="text-xs text-slate-400">Alumnos únicos · Exportación XLS de cantidades, padrón por celda y data completa pivotada</p>
+          <p class="text-xs text-slate-400">Alumnos únicos · Exportación XLS de cantidades, padrón por celda y data completa por fila</p>
         </div>
       </div>
       <div>
@@ -65,7 +65,7 @@
             </button>
             <button id="btnDescargarDataCompletaXls" type="button"
               class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-700 hover:bg-sky-600 text-white border border-sky-500/60 transition cursor-pointer"
-              title="Descargar Excel con alumnos únicos y columnas de periodo_calc, mes_inicio_calc, periodo_sigu, mes_inicio_sigu y estado por periodo">
+              title="Descargar Excel por fila (alumno + periodo_calc + periodo_sigu + mes_inicio_calc + mes_inicio_sigu + estado_periodo)">
               Descargar data completa (XLS)
             </button>
             <div id="resumenKpisMatriz" class="flex flex-wrap items-center gap-2"></div>
@@ -419,76 +419,80 @@
         return;
       }
 
-      const alumnosMap = new Map();
+      const periodoSet = new Set(periodos);
+      const filasMap = new Map();
+      const metaAlumnoMap = new Map();
 
-      const asegurarAlumno = (cod, r = null) => {
-        if (!cod) return null;
-        if (!alumnosMap.has(cod)) {
-          alumnosMap.set(cod, {
-            cod_alumno: cod,
+      const asegurarMetaAlumno = (cod, r = null) => {
+        if (!metaAlumnoMap.has(cod)) {
+          metaAlumnoMap.set(cod, {
             grado_norm: r ? limpiarTexto(r.grado_norm || r.cod_grado_sigu) : "",
             carrera_unificada: r ? limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu) : "",
             mes_inicio: r ? obtenerMesInicioBase(r) : "",
-            porPeriodo: new Map(),
+          });
+        } else if (r) {
+          const m = metaAlumnoMap.get(cod);
+          if (!m.grado_norm) m.grado_norm = limpiarTexto(r.grado_norm || r.cod_grado_sigu);
+          if (!m.carrera_unificada) m.carrera_unificada = limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu);
+          if (!m.mes_inicio) m.mes_inicio = obtenerMesInicioBase(r);
+        }
+        return metaAlumnoMap.get(cod);
+      };
+
+      const asegurarFilaPeriodo = (cod, per, r = null) => {
+        const meta = asegurarMetaAlumno(cod, r);
+        const key = `${cod}__${per}`;
+        if (!filasMap.has(key)) {
+          filasMap.set(key, {
+            cod_alumno: cod,
+            grado_norm: meta.grado_norm,
+            carrera_unificada: meta.carrera_unificada,
+            mes_inicio: meta.mes_inicio,
+            periodo_calc: per,
+            mes_inicio_calc: r ? obtenerMesInicioCalc(r) : "",
+            periodo_sigu: r ? obtenerPeriodoSiguFila(r) : "",
+            mes_inicio_sigu: r ? obtenerMesInicioSiguFila(r) : "",
+            estado_periodo: "",
           });
         }
-        const entry = alumnosMap.get(cod);
+        const row = filasMap.get(key);
         if (r) {
-          if (!entry.grado_norm) entry.grado_norm = limpiarTexto(r.grado_norm || r.cod_grado_sigu);
-          if (!entry.carrera_unificada) entry.carrera_unificada = limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu);
-          if (!entry.mes_inicio) entry.mes_inicio = obtenerMesInicioBase(r);
+          if (!row.grado_norm && meta.grado_norm) row.grado_norm = meta.grado_norm;
+          if (!row.carrera_unificada && meta.carrera_unificada) row.carrera_unificada = meta.carrera_unificada;
+          if (!row.mes_inicio && meta.mes_inicio) row.mes_inicio = meta.mes_inicio;
+          const mesCalc = obtenerMesInicioCalc(r);
+          const perSigu = obtenerPeriodoSiguFila(r);
+          const mesSigu = obtenerMesInicioSiguFila(r);
+          if (!row.mes_inicio_calc && mesCalc) row.mes_inicio_calc = mesCalc;
+          if (!row.periodo_sigu && perSigu) row.periodo_sigu = perSigu;
+          if (!row.mes_inicio_sigu && mesSigu) row.mes_inicio_sigu = mesSigu;
         }
-        return entry;
+        return row;
       };
 
       filasBase.forEach(r => {
         const cod = limpiarTexto(r.cod_alumno);
         const per = obtenerPeriodoFila(r);
         if (!cod) return;
-        const entry = asegurarAlumno(cod, r);
-        if (!per || !periodos.includes(per)) return;
+        asegurarMetaAlumno(cod, r);
+        if (!per || !periodoSet.has(per)) return;
 
+        const row = asegurarFilaPeriodo(cod, per, r);
         const cond = obtenerCondicionFila(r);
         const estPer = normalizarEstadoTexto(r.estado_periodo_calc) || obtenerEstadoCalc(r);
         const estadoFinal = cond || estPer || "";
-        const mesCalc = obtenerMesInicioCalc(r);
-        const perSigu = obtenerPeriodoSiguFila(r);
-        const mesSigu = obtenerMesInicioSiguFila(r);
-
-        if (!entry.porPeriodo.has(per)) {
-          entry.porPeriodo.set(per, {
-            periodo_calc: per,
-            mes_inicio_calc: mesCalc,
-            periodo_sigu: perSigu,
-            mes_inicio_sigu: mesSigu,
-            estado_periodo: estadoFinal,
-          });
-        } else {
-          const prev = entry.porPeriodo.get(per);
-          if (!prev.mes_inicio_calc && mesCalc) prev.mes_inicio_calc = mesCalc;
-          if (!prev.periodo_sigu && perSigu) prev.periodo_sigu = perSigu;
-          if (!prev.mes_inicio_sigu && mesSigu) prev.mes_inicio_sigu = mesSigu;
-          if (!prev.estado_periodo && estadoFinal) prev.estado_periodo = estadoFinal;
+        if (!row.estado_periodo && estadoFinal) {
+          row.estado_periodo = estadoFinal;
         }
       });
 
       const aplicarEstadoEspecial = (mapaSets, etiqueta) => {
         mapaSets.forEach((setCod, per) => {
-          if (!periodos.includes(per)) return;
+          if (!periodoSet.has(per)) return;
           setCod.forEach(cod => {
-            const entry = asegurarAlumno(cod);
-            if (!entry) return;
-            if (!entry.porPeriodo.has(per)) {
-              entry.porPeriodo.set(per, {
-                periodo_calc: per,
-                mes_inicio_calc: "",
-                periodo_sigu: "",
-                mes_inicio_sigu: "",
-                estado_periodo: etiqueta,
-              });
-            } else {
-              const prev = entry.porPeriodo.get(per);
-              if (!prev.estado_periodo) prev.estado_periodo = etiqueta;
+            const row = asegurarFilaPeriodo(cod, per);
+            if (!row.estado_periodo) {
+              row.estado_periodo = etiqueta;
             }
           });
         });
@@ -499,28 +503,41 @@
       aplicarEstadoEspecial(noIniciadoMap, "NO_INICIADO");
       aplicarEstadoEspecial(intraMap, "INTRA");
 
-      const filasSalida = [...alumnosMap.values()]
-        .sort((a, b) => a.cod_alumno.localeCompare(b.cod_alumno))
-        .map(entry => {
-          const row = {
-            cod_alumno: entry.cod_alumno,
-            grado_norm: entry.grado_norm,
-            carrera_unificada: entry.carrera_unificada,
-            mes_inicio: entry.mes_inicio,
+      const filasSalida = [...filasMap.values()]
+        .map(row => {
+          const meta = metaAlumnoMap.get(row.cod_alumno);
+          return {
+            cod_alumno: row.cod_alumno,
+            grado_norm: row.grado_norm || meta?.grado_norm || "",
+            carrera_unificada: row.carrera_unificada || meta?.carrera_unificada || "",
+            mes_inicio: row.mes_inicio || meta?.mes_inicio || "",
+            periodo_calc: row.periodo_calc,
+            mes_inicio_calc: row.mes_inicio_calc,
+            periodo_sigu: row.periodo_sigu,
+            mes_inicio_sigu: row.mes_inicio_sigu,
+            estado_periodo: row.estado_periodo,
           };
-          periodos.forEach(per => {
-            const pData = entry.porPeriodo.get(per);
-            row[`PERIODO_CALC_${per}`] = pData?.periodo_calc || "";
-            row[`MES_INICIO_CALC_${per}`] = pData?.mes_inicio_calc || "";
-            row[`PERIODO_SIGU_${per}`] = pData?.periodo_sigu || "";
-            row[`MES_INICIO_SIGU_${per}`] = pData?.mes_inicio_sigu || "";
-            row[`ESTADO_PERIODO_${per}`] = pData?.estado_periodo || "";
-          });
-          return row;
+        })
+        .sort((a, b) => {
+          const byCod = a.cod_alumno.localeCompare(b.cod_alumno);
+          if (byCod !== 0) return byCod;
+          return cmpPeriodo(a.periodo_calc, b.periodo_calc);
         });
 
       const wb = XLSX.utils.book_new();
-      const wsAlumnos = XLSX.utils.json_to_sheet(filasSalida);
+      const wsAlumnos = XLSX.utils.json_to_sheet(filasSalida, {
+        header: [
+          "cod_alumno",
+          "grado_norm",
+          "carrera_unificada",
+          "mes_inicio",
+          "periodo_calc",
+          "mes_inicio_calc",
+          "periodo_sigu",
+          "mes_inicio_sigu",
+          "estado_periodo",
+        ],
+      });
       XLSX.utils.book_append_sheet(wb, wsAlumnos, "Alumnos_Por_Periodo");
 
       const { filas } = ctxMatrizTe.matrizExport || {};
