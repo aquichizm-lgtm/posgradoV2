@@ -23,7 +23,7 @@
       <div class="flex flex-wrap items-center gap-3">
         <div>
           <h1 class="text-base md:text-lg font-semibold text-slate-100">Matriz NE · RE · PA / Egresados por Periodo (2024–2026)</h1>
-          <p class="text-xs text-slate-400">Alumnos únicos · Exportación XLS de cantidades, padrón por celda y data única por periodo</p>
+          <p class="text-xs text-slate-400">Alumnos únicos · Exportación XLS de cantidades, padrón por celda y 1 hoja por periodo_calc / periodo_sigu</p>
         </div>
       </div>
       <div>
@@ -65,7 +65,7 @@
             </button>
             <button id="btnDescargarDataCompletaXls" type="button"
               class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-700 hover:bg-sky-600 text-white border border-sky-500/60 transition cursor-pointer"
-              title="Descargar Excel con 1 fila por alumno único y columnas MES_INICIO_CALC, MES_INICIO_SIGU y ESTADO_PERIODO por periodo">
+              title="Descargar Excel con 1 hoja: periodo_calc y periodo_sigu en filas, meses de inicio en columnas">
               Descargar data completa (XLS)
             </button>
             <div id="resumenKpisMatriz" class="flex flex-wrap items-center gap-2"></div>
@@ -400,154 +400,100 @@
         return;
       }
 
-      const {
-        periodos,
-        filasBase,
-        egresadosMap,
-        desertoresMap,
-        noIniciadoMap,
-        intraMap,
-      } = ctxMatrizTe.dataCompletaExport || {};
-
+      const { periodos, filasBase } = ctxMatrizTe.dataCompletaExport || {};
       if (!periodos?.length || !filasBase?.length) {
         alert("No hay data disponible para exportar.");
         return;
       }
 
       const periodoSet = new Set(periodos);
-      const alumnosMap = new Map();
 
-      const asegurarAlumno = (cod, r = null) => {
-        if (!alumnosMap.has(cod)) {
-          alumnosMap.set(cod, {
-            cod_alumno: cod,
-            grado_norm: r ? limpiarTexto(r.grado_norm || r.cod_grado_sigu) : "",
-            carrera_unificada: r ? limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu) : "",
-            mes_inicio: r ? obtenerMesInicioBase(r) : "",
-            porPeriodo: new Map(),
-          });
-        }
-        const entry = alumnosMap.get(cod);
-        if (r) {
-          if (!entry.grado_norm) entry.grado_norm = limpiarTexto(r.grado_norm || r.cod_grado_sigu);
-          if (!entry.carrera_unificada) entry.carrera_unificada = limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu);
-          if (!entry.mes_inicio) entry.mes_inicio = obtenerMesInicioBase(r);
-        }
-        return entry;
+      const obtenerPeriodoSiguSeguro = (r, perCalc) => {
+        const raw = limpiarTexto(r.cod_periodo_sigu || r.periodo_sigu || "").toUpperCase();
+        if (raw && !["NAN", "NONE", "NULL", "UNDEFINED"].includes(raw)) return raw;
+        return correrPeriodoSiguiente(perCalc) || perCalc;
       };
 
-      const asegurarSlotPeriodo = (entry, per) => {
-        if (!entry.porPeriodo.has(per)) {
-          entry.porPeriodo.set(per, {
-            mes_inicio_calc: "",
-            mes_inicio_sigu: "",
-            estado_periodo: "",
-            _prio: 0,
-          });
-        }
-        return entry.porPeriodo.get(per);
+      const limpiarMes = (v) => {
+        const s = limpiarTexto(v);
+        if (!s || ["sin_mes_inicio", "nan", "none", "null"].includes(s.toLowerCase())) return "";
+        return s;
       };
 
-      const setEstadoSlot = (slot, estado, prio) => {
-        if (!estado) return;
-        if (prio >= slot._prio) {
-          slot.estado_periodo = estado;
-          slot._prio = prio;
-        }
-      };
+      const mesesSet = new Set();
+      const paresMap = new Map();
 
       filasBase.forEach(r => {
         const cod = limpiarTexto(r.cod_alumno);
         if (!cod) return;
-        const entry = asegurarAlumno(cod, r);
 
-        const per = obtenerPeriodoFila(r);
-        if (!per || !periodoSet.has(per)) return;
+        const perCalc = obtenerPeriodoFila(r);
+        if (!perCalc || !periodoSet.has(perCalc)) return;
 
-        const slot = asegurarSlotPeriodo(entry, per);
-        const mesCalc = obtenerMesInicioCalc(r);
-        const mesSigu = obtenerMesInicioSiguFila(r);
+        const perSigu = obtenerPeriodoSiguSeguro(r, perCalc);
+        const key = `${cod}__${perCalc}__${perSigu}`;
 
-        if ((!slot.mes_inicio_calc || slot.mes_inicio_calc === "SIN_MES_INICIO") && mesCalc && mesCalc !== "SIN_MES_INICIO") {
-          slot.mes_inicio_calc = mesCalc;
-        } else if (!slot.mes_inicio_calc && mesCalc) {
-          slot.mes_inicio_calc = mesCalc;
+        if (!paresMap.has(key)) {
+          paresMap.set(key, {
+            cod_alumno: cod,
+            grado_norm: limpiarTexto(r.grado_norm || r.cod_grado_sigu),
+            carrera_unificada: limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu),
+            mes_inicio: obtenerMesInicioBase(r),
+            periodo_calc: perCalc,
+            periodo_sigu: perSigu,
+            mesesCount: new Map(),
+          });
         }
 
-        if (!slot.mes_inicio_sigu && mesSigu) {
-          slot.mes_inicio_sigu = mesSigu;
-        }
+        const entry = paresMap.get(key);
+        if (!entry.grado_norm) entry.grado_norm = limpiarTexto(r.grado_norm || r.cod_grado_sigu);
+        if (!entry.carrera_unificada) entry.carrera_unificada = limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu);
+        if (!entry.mes_inicio) entry.mes_inicio = obtenerMesInicioBase(r);
 
-        const cond = obtenerCondicionFila(r);
-        const estPer = normalizarEstadoTexto(r.estado_periodo_calc) || obtenerEstadoCalc(r);
-        if (cond) {
-          setEstadoSlot(slot, cond, 2);
-        } else if (estPer) {
-          setEstadoSlot(slot, estPer, 1);
-        }
+        const mesCalc = limpiarMes(obtenerMesInicioCalc(r));
+        const mesSigu = limpiarMes(obtenerMesInicioSiguFila(r));
+
+        [mesCalc, mesSigu].filter(Boolean).forEach(m => {
+          mesesSet.add(m);
+          entry.mesesCount.set(m, (entry.mesesCount.get(m) || 0) + 1);
+        });
       });
 
-      const aplicarEstadoEspecial = (mapaSets, etiqueta, prio) => {
-        mapaSets.forEach((setCod, per) => {
-          if (!periodoSet.has(per)) return;
-          setCod.forEach(cod => {
-            const entry = asegurarAlumno(cod);
-            const slot = asegurarSlotPeriodo(entry, per);
-            setEstadoSlot(slot, etiqueta, prio);
-          });
-        });
-      };
-
-      aplicarEstadoEspecial(egresadosMap, "EGRESADOS", 4);
-      aplicarEstadoEspecial(desertoresMap, "DESERTORES", 4);
-      aplicarEstadoEspecial(noIniciadoMap, "NO_INICIADO", 3);
-      aplicarEstadoEspecial(intraMap, "INTRA", 3);
-
+      const mesesCols = [...mesesSet].sort((a, b) => a.localeCompare(b, "es", { numeric: true }));
       const headers = [
         "cod_alumno",
         "grado_norm",
         "carrera_unificada",
         "mes_inicio",
+        "periodo_calc",
+        "periodo_sigu",
+        ...mesesCols,
       ];
-      periodos.forEach(per => {
-        headers.push(
-          `MES_INICIO_CALC_${per}`,
-          `MES_INICIO_SIGU_${per}`,
-          `ESTADO_PERIODO_${per}`
-        );
-      });
 
-      const filasSalida = [...alumnosMap.values()]
-        .sort((a, b) => a.cod_alumno.localeCompare(b.cod_alumno))
+      const filasSalida = [...paresMap.values()]
+        .sort((a, b) =>
+          a.cod_alumno.localeCompare(b.cod_alumno) ||
+          cmpPeriodo(a.periodo_calc, b.periodo_calc) ||
+          cmpPeriodo(a.periodo_sigu, b.periodo_sigu)
+        )
         .map(entry => {
           const row = {
             cod_alumno: entry.cod_alumno,
             grado_norm: entry.grado_norm,
             carrera_unificada: entry.carrera_unificada,
             mes_inicio: entry.mes_inicio,
+            periodo_calc: entry.periodo_calc,
+            periodo_sigu: entry.periodo_sigu,
           };
-          periodos.forEach(per => {
-            const slot = entry.porPeriodo.get(per);
-            row[`MES_INICIO_CALC_${per}`] = slot?.mes_inicio_calc || "";
-            row[`MES_INICIO_SIGU_${per}`] = slot?.mes_inicio_sigu || "";
-            row[`ESTADO_PERIODO_${per}`] = slot?.estado_periodo || "";
+          mesesCols.forEach(m => {
+            row[m] = entry.mesesCount.get(m) || 0;
           });
           return row;
         });
 
       const wb = XLSX.utils.book_new();
-      const wsAlumnos = XLSX.utils.json_to_sheet(filasSalida, { header: headers });
-      XLSX.utils.book_append_sheet(wb, wsAlumnos, "Alumnos_Unicos");
-
-      const { filas } = ctxMatrizTe.matrizExport || {};
-      if (filas?.length) {
-        const aoaCantidades = [
-          ["condicion", "referencia", ...periodos],
-          ...filas.map(f => [f.condicion, f.formulaRef, ...f.valores]),
-        ];
-        const wsCantidades = XLSX.utils.aoa_to_sheet(aoaCantidades);
-        XLSX.utils.book_append_sheet(wb, wsCantidades, "Matriz_Cantidades");
-      }
+      const ws = XLSX.utils.json_to_sheet(filasSalida, { header: headers });
+      XLSX.utils.book_append_sheet(wb, ws, "Periodo_Calc_Sigu");
 
       const fGrado = limpiarTexto(document.getElementById("filtroGradoMatriz")?.value || "Todos");
       const fCarrera = limpiarTexto(document.getElementById("filtroCarreraMatriz")?.value || "Todas");
