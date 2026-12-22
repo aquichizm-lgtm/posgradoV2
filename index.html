@@ -302,6 +302,8 @@ const obtenerTransferEventoId = (r) => limpiarTexto(r.transfer_evento_id);
 const obtenerTransferCarreraRef = (r) => limpiarTexto(r.transfer_carrera_ref);
 const obtenerTransferConteo1 = (r) => Number(r.transfer_conteo_1 || 0) === 1 ? 1 : 0;
 
+const esTransferOutTipo = (t) => t === "TRANSFER_OUT" || t === "TRANSFER_OUT_DESERTOR";
+
 const obtenerPeriodoEgresoFila = (r) => {
 const v = limpiarTexto(r.periodo_egreso_calc ?? r.cod_periodo_egreso_raw ?? r.cod_periodo_egreso).toUpperCase();
 return (!v || ["NAN", "NONE", "NULL", "UNDEFINED"].includes(v)) ? "" : v;
@@ -770,7 +772,8 @@ const grado = obtenerGradoFila(r);
 const carrera = obtenerCarreraFila(r);
 const trTipo = obtenerTransferTipo(r);
 const trEvId = obtenerTransferEventoId(r);
-const keyDedupe = condicion === "TRANSFERS" && trEvId ? trEvId : llave;
+const esTransferCond = condicion === "TRANSFERS" || condicion === "TRANSFER_IN" || condicion === "TRANSFER_OUT";
+const keyDedupe = esTransferCond && trEvId ? `${trTipo || condicion}__${trEvId}` : llave;
 
 if (!mapaUnicos.has(keyDedupe)) {
 mapaUnicos.set(keyDedupe, {
@@ -782,7 +785,7 @@ carrera_unificada: carrera,
 transfer_tipo: trTipo,
 transfer_carrera_ref: obtenerTransferCarreraRef(r),
 transfer_evento_id: trEvId,
-transfer_conteo_1: condicion === "TRANSFERS" ? 1 : obtenerTransferConteo1(r),
+transfer_conteo_1: esTransferCond ? 1 : obtenerTransferConteo1(r),
 });
 }
 });
@@ -962,10 +965,32 @@ abrirDetallePeakEnrollment(periodo);
 return;
 }
 
-const esTransfer = condicion === "TRANSFERS";
-const eventosUnicos = new Set(
+const esTransferIn = condicion === "TRANSFER_IN";
+const esTransferOut = condicion === "TRANSFER_OUT";
+const esTransferNeto = condicion === "TRANSFERS";
+const esTransfer = esTransferIn || esTransferOut || esTransferNeto;
+
+const filasEventos = esTransferIn
+? filasCelda.filter(r => obtenerTransferTipo(r) === "TRANSFER_IN")
+: esTransferOut
+? filasCelda.filter(r => esTransferOutTipo(obtenerTransferTipo(r)))
+: filasCelda;
+
+const eventosInSet = new Set(
 filasCelda
-.filter(r => !esTransfer || obtenerTransferTipo(r) === "TRANSFER_IN")
+.filter(r => obtenerTransferTipo(r) === "TRANSFER_IN")
+.map(r => obtenerTransferEventoId(r) || obtenerLlaveGca(r))
+.filter(Boolean)
+);
+const eventosOutSet = new Set(
+filasCelda
+.filter(r => esTransferOutTipo(obtenerTransferTipo(r)))
+.map(r => obtenerTransferEventoId(r) || obtenerLlaveGca(r))
+.filter(Boolean)
+);
+
+const eventosUnicos = new Set(
+filasEventos
 .map(r => obtenerTransferEventoId(r) || obtenerLlaveGca(r))
 .filter(Boolean)
 );
@@ -973,34 +998,42 @@ const llavesUnicasPeriodo = new Set(filasCelda.map(obtenerLlaveGca).filter(Boole
 const totalAparicionesTodosMeses = filasCelda.length;
 
 const porMes = new Map();
-filasCelda.forEach(r => {
+filasEventos.forEach(r => {
 const mes = condicion === "EGRESADOS" ? (obtenerPeriodoEgresoFila(r) || obtenerMesInicioCalc(r)) : obtenerMesInicioCalc(r);
 const llave = obtenerLlaveGca(r);
-if (!porMes.has(mes)) porMes.set(mes, { mes, llavesUnicas: new Set(), eventosUnicos: new Set(), totalFilas: 0, motivos: new Map(), estados: new Map() });
+const trTipo = obtenerTransferTipo(r);
+if (!porMes.has(mes)) {
+porMes.set(mes, { mes, llavesUnicas: new Set(), eventosIn: new Set(), eventosOut: new Set(), totalFilas: 0 });
+}
 const entry = porMes.get(mes);
 if (llave) entry.llavesUnicas.add(llave);
-if (!esTransfer || obtenerTransferTipo(r) === "TRANSFER_IN") {
 const evId = obtenerTransferEventoId(r) || llave;
-if (evId) entry.eventosUnicos.add(evId);
-}
+if (trTipo === "TRANSFER_IN" && evId) entry.eventosIn.add(evId);
+if (esTransferOutTipo(trTipo) && evId) entry.eventosOut.add(evId);
 entry.totalFilas += 1;
-const mot = limpiarTexto(r.motivo_ne_re_pa);
-if (mot && mot !== "SIN_CURSO_NO_APLICA") entry.motivos.set(mot, (entry.motivos.get(mot) || 0) + 1);
-const est = normalizarEstadoTexto(r.estado_periodo_calc) || obtenerEstadoCalc(r);
-if (est) entry.estados.set(est, (entry.estados.get(est) || 0) + 1);
 });
 
 const filasHtml = [...porMes.values()]
-.sort((a, b) => (esTransfer ? b.eventosUnicos.size - a.eventosUnicos.size : b.llavesUnicas.size - a.llavesUnicas.size) || String(a.mes).localeCompare(String(b.mes)))
+.sort((a, b) => {
+const cntA = esTransferNeto ? (a.eventosIn.size - a.eventosOut.size) : esTransfer ? (a.eventosIn.size + a.eventosOut.size) : a.llavesUnicas.size;
+const cntB = esTransferNeto ? (b.eventosIn.size - b.eventosOut.size) : esTransfer ? (b.eventosIn.size + b.eventosOut.size) : b.llavesUnicas.size;
+return Math.abs(cntB) - Math.abs(cntA) || String(a.mes).localeCompare(String(b.mes));
+})
 .map(item => {
-const unicosMes = esTransfer ? item.eventosUnicos.size : item.llavesUnicas.size;
+const unicosMes = esTransferIn
+? item.eventosIn.size
+: esTransferOut
+? item.eventosOut.size
+: esTransferNeto
+? (item.eventosIn.size - item.eventosOut.size)
+: item.llavesUnicas.size;
 const listaLlaves = [...item.llavesUnicas].sort().join(", ");
 return `
 <div data-alumno-item="${escaparHtml(`${item.mes} ${listaLlaves}`)}" class="bg-slate-800/80 border border-slate-700/80 rounded-lg p-3 space-y-1.5">
 <div class="flex flex-wrap items-center justify-between gap-2">
 <div class="font-semibold text-white text-sm">Corte: <span class="text-sky-300">${escaparHtml(item.mes)}</span></div>
 <div class="flex items-center gap-2 text-xs">
-<span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-semibold">${esTransfer ? "Eventos (conteo=1)" : "Únicos (G+C+A)"}: ${unicosMes.toLocaleString()}</span>
+<span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-semibold">${esTransfer ? (esTransferNeto ? "Neto (IN-OUT)" : "Eventos (conteo=1)") : "Únicos (G+C+A)"}: ${unicosMes.toLocaleString()}</span>
 <span class="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-700/60 font-semibold">Reg.: ${item.totalFilas.toLocaleString()}</span>
 </div>
 </div>
@@ -1009,8 +1042,21 @@ return `
 `;
 }).join("");
 
-const metricaPrincipal = esTransfer ? eventosUnicos.size : llavesUnicasPeriodo.size;
-const etiquetaPrincipal = esTransfer ? "Eventos transfer (conteo=1)" : "Únicos (grado+carrera+alumno)";
+const metricaPrincipal = esTransferIn
+? eventosInSet.size
+: esTransferOut
+? eventosOutSet.size
+: esTransferNeto
+? (eventosInSet.size - eventosOutSet.size)
+: llavesUnicasPeriodo.size;
+
+const etiquetaPrincipal = esTransferIn
+? "Transfer IN (eventos)"
+: esTransferOut
+? "Transfer OUT (eventos)"
+: esTransferNeto
+? `Transfer neto (IN ${eventosInSet.size} / OUT ${eventosOutSet.size})`
+: "Únicos (grado+carrera+alumno)";
 
 mostrarModal(
 `Detalle ${condicion} · Periodo ${periodo}`,
@@ -1158,21 +1204,30 @@ intraFueraBasePorPeriodo.get(per).push(r);
 }
 });
 
-const transfersFilasPorPeriodo = new Map();
-const transfersEventosPorPeriodo = new Map();
+const transferInFilasPorPeriodo = new Map();
+const transferOutFilasPorPeriodo = new Map();
+const transferInEventosPorPeriodo = new Map();
+const transferOutEventosPorPeriodo = new Map();
+
 filasBaseFiltradas.forEach(r => {
 const per = obtenerPeriodoFila(r);
 const anio = extraerAnioPeriodo(per);
 if (anio === null || anio < 2023 || anio > 2026) return;
 const trTipo = obtenerTransferTipo(r);
 if (!trTipo) return;
-if (!transfersFilasPorPeriodo.has(per)) transfersFilasPorPeriodo.set(per, []);
-transfersFilasPorPeriodo.get(per).push(r);
-if (trTipo === "TRANSFER_IN") {
 const evId = obtenerTransferEventoId(r) || obtenerLlaveGca(r);
 if (!evId) return;
-if (!transfersEventosPorPeriodo.has(per)) transfersEventosPorPeriodo.set(per, new Set());
-transfersEventosPorPeriodo.get(per).add(evId);
+
+if (trTipo === "TRANSFER_IN") {
+if (!transferInFilasPorPeriodo.has(per)) transferInFilasPorPeriodo.set(per, []);
+transferInFilasPorPeriodo.get(per).push(r);
+if (!transferInEventosPorPeriodo.has(per)) transferInEventosPorPeriodo.set(per, new Set());
+transferInEventosPorPeriodo.get(per).add(evId);
+} else if (esTransferOutTipo(trTipo)) {
+if (!transferOutFilasPorPeriodo.has(per)) transferOutFilasPorPeriodo.set(per, []);
+transferOutFilasPorPeriodo.get(per).push(r);
+if (!transferOutEventosPorPeriodo.has(per)) transferOutEventosPorPeriodo.set(per, new Set());
+transferOutEventosPorPeriodo.get(per).add(evId);
 }
 });
 
@@ -1203,7 +1258,8 @@ const anio = extraerAnioPeriodo(per);
 return anio !== null && anio >= 2024 && anio <= 2026;
 });
 
-const priorArr = [], teArr = [], intraArr = [], egresadosArr = [], noIniciadoArr = [], desertoresArr = [], paArr = [], peakArr = [], transfersArr = [];
+const priorArr = [], teArr = [], intraArr = [], egresadosArr = [], noIniciadoArr = [], desertoresArr = [], paArr = [], peakArr = [];
+const transferInArr = [], transferOutArr = [], transferNetoArr = [];
 const noIniciadoSetPorPeriodo = new Map(), noIniciadoFilasPorPeriodo = new Map(), noIniciadoMetaPorPeriodo = new Map();
 const desertoresSetPorPeriodo = new Map(), desertoresFilasPorPeriodo = new Map(), desertoresMetaPorPeriodo = new Map();
 const egresadosSetPorPeriodo = new Map();
@@ -1234,8 +1290,11 @@ desertoresArr.push(restantes.size);
 desertoresFilasPorPeriodo.set(per, (perPrev ? (teFilasPorPeriodo.get(perPrev) || []) : []).filter(r => restantes.has(obtenerLlaveGca(r))));
 desertoresMetaPorPeriodo.set(per, { perPrev: perPrev || "—", priorTotal: priorIntake, reTotal: reSet.size, egTotal: egSet.size, noIniciadoTotal: noIniciadoSet.size });
 
-const trCnt = (transfersEventosPorPeriodo.get(per) || new Set()).size;
-transfersArr.push(trCnt);
+const inCnt = (transferInEventosPorPeriodo.get(per) || new Set()).size;
+const outCnt = (transferOutEventosPorPeriodo.get(per) || new Set()).size;
+transferInArr.push(inCnt);
+transferOutArr.push(outCnt);
+transferNetoArr.push(inCnt - outCnt);
 
 egresadosArr.push(egSet.size); intraArr.push(intra);
 teArr.push((teLlavesPorPeriodo.get(per) || new Set()).size);
@@ -1252,7 +1311,7 @@ const obtenerRegistrosCond = (cond) => periodos24_26.map(per => (celdasMap.get(`
 
 ctxMatrizTe = {
 celdasMap, intraPorPeriodo, desertoresMetaPorPeriodo, noIniciadoMetaPorPeriodo,
-transfersPorPeriodo: transfersEventosPorPeriodo,
+transfersPorPeriodo: transferInEventosPorPeriodo,
 matrizExport: {
 periodos: periodos24_26,
 filas: [
@@ -1266,14 +1325,16 @@ filas: [
 { condicion: "Peak Enrollment", formulaRef: "RE + PA + NE", valores: peakArr, registros: [] },
 { condicion: "Intra period attrition (-)", formulaRef: "bajas en base", valores: intraArr, registros: [] },
 { condicion: "Total Enrollment", formulaRef: "(NE+RE+PA)-INTRA", valores: teArr, registros: [] },
-{ condicion: "Transfers (eventos)", formulaRef: "TRANSFER_IN conteo=1", valores: transfersArr, registros: periodos24_26.map(p => (transfersFilasPorPeriodo.get(p) || []).length) },
+{ condicion: "Transfer IN (+)", formulaRef: "TRANSFER_IN conteo=1", valores: transferInArr, registros: periodos24_26.map(p => (transferInFilasPorPeriodo.get(p) || []).length) },
+{ condicion: "Transfer OUT (-)", formulaRef: "TRANSFER_OUT conteo=1", valores: transferOutArr.map(v => -v), registros: periodos24_26.map(p => (transferOutFilasPorPeriodo.get(p) || []).length) },
+{ condicion: "Transfer neto (=)", formulaRef: "IN - OUT", valores: transferNetoArr, registros: [] },
 { condicion: "Graduates % (-)", formulaRef: "EG / PRIOR", valores: graduatesPctArr.map(v => Number(v.toFixed(4))), registros: [] },
 { condicion: "Gross attrition % (-)", formulaRef: "(DES / PRIOR) + (INTRA / PEAK)", valores: grossAttritionPctArr.map(v => Number(v.toFixed(4))), registros: [] },
 { condicion: "Positive attrition % (+)", formulaRef: "PA / PRIOR", valores: positiveAttritionPctArr.map(v => Number(v.toFixed(4))), registros: [] },
 { condicion: "Net attrition % (-)", formulaRef: "((PA + DES) / PRIOR) + (INTRA / PEAK)", valores: netAttritionPctArr.map(v => Number(v.toFixed(4))), registros: [] },
 ],
 },
-dataCompletaExport: { periodos: periodos24_26, filasBase: filasBaseFiltradas, egresadosMap: egresadosSetPorPeriodo, desertoresMap: desertoresSetPorPeriodo, noIniciadoMap: noIniciadoSetPorPeriodo, intraMap: intraPorPeriodo, transfersMap: transfersEventosPorPeriodo },
+dataCompletaExport: { periodos: periodos24_26, filasBase: filasBaseFiltradas, egresadosMap: egresadosSetPorPeriodo, desertoresMap: desertoresSetPorPeriodo, noIniciadoMap: noIniciadoSetPorPeriodo, intraMap: intraPorPeriodo, transfersMap: transferInEventosPorPeriodo },
 };
 
 if (!periodos24_26.length) {
@@ -1315,7 +1376,14 @@ return cant === 0 ? `<td class="py-3 px-3 text-center border-r border-slate-800/
 const filaPeakHtml = `<tr class="border-b border-slate-800/70 bg-slate-950/50"><td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs text-slate-200">Peak Enrollment</td>${periodos24_26.map((per, idx) => `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "PEAK_ENROLLMENT", per, titulo: peakArr[idx].toLocaleString(), titleAttr: "RE + PA + NE", btnCls: "bg-slate-800/80 hover:bg-slate-700/90 border-slate-700/80", mainCls: "text-slate-100", sinXls: true })}</td>`).join("")}</tr>`;
 const filaIntraHtml = `<tr class="border-b border-slate-800/70 hover:bg-slate-900/40"><td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-rose-300">Intra period attrition (-)</td>${periodos24_26.map((per, idx) => intraArr[idx] === 0 ? `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>` : `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "INTRA", per, titulo: intraArr[idx].toLocaleString(), titleAttr: "Bajas en base", btnCls: "bg-rose-950/40 hover:bg-rose-900/60 border-rose-700/60", mainCls: "text-rose-200", dlCls: "bg-rose-950/90 text-rose-200 border-rose-600/70" })}</td>`).join("")}</tr>`;
 const filaTeHtml = `<tr class="bg-slate-950/90 border-t border-slate-700 font-semibold text-slate-200"><td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs text-emerald-300">Total Enrollment</td>${periodos24_26.map((per, idx) => `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "TE", per, titulo: teArr[idx].toLocaleString(), titleAttr: "Total Enrollment", btnCls: "bg-emerald-950/40 hover:bg-emerald-900/60 border-emerald-700/60", mainCls: "text-emerald-200", dlCls: "bg-emerald-950/90 text-emerald-200 border-emerald-600/70" })}</td>`).join("")}</tr>`;
-const filaTransfersHtml = `<tr class="border-b border-slate-800/70 bg-cyan-950/15"><td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-cyan-300">Transfers (eventos)</td>${periodos24_26.map((per, idx) => transfersArr[idx] === 0 ? `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>` : `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "TRANSFERS", per, titulo: transfersArr[idx].toLocaleString(), titleAttr: "Eventos transfer consecutivos (conteo=1 en TRANSFER_IN)", btnCls: "bg-cyan-950/45 hover:bg-cyan-900/65 border-cyan-700/60", mainCls: "text-cyan-200", dlCls: "bg-cyan-950/90 text-cyan-200 border-cyan-600/70" })}</td>`).join("")}</tr>`;
+
+const filaTransferInHtml = `<tr class="border-b border-slate-800/70 bg-cyan-950/15"><td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-cyan-300">Transfer IN (+)</td>${periodos24_26.map((per, idx) => transferInArr[idx] === 0 ? `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>` : `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "TRANSFER_IN", per, titulo: `+${transferInArr[idx].toLocaleString()}`, titleAttr: "Entradas por transfer (conteo=1)", btnCls: "bg-cyan-950/45 hover:bg-cyan-900/65 border-cyan-700/60", mainCls: "text-emerald-300", dlCls: "bg-cyan-950/90 text-cyan-200 border-cyan-600/70" })}</td>`).join("")}</tr>`;
+const filaTransferOutHtml = `<tr class="border-b border-slate-800/70 bg-cyan-950/15"><td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-cyan-300">Transfer OUT (-)</td>${periodos24_26.map((per, idx) => transferOutArr[idx] === 0 ? `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>` : `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "TRANSFER_OUT", per, titulo: `-${transferOutArr[idx].toLocaleString()}`, titleAttr: "Salidas por transfer (incluye DESERTOR)", btnCls: "bg-cyan-950/45 hover:bg-cyan-900/65 border-cyan-700/60", mainCls: "text-rose-300", dlCls: "bg-cyan-950/90 text-cyan-200 border-cyan-600/70" })}</td>`).join("")}</tr>`;
+const filaTransfersNetoHtml = `<tr class="border-b border-slate-800/70 bg-slate-950/60"><td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs text-cyan-200">Transfer neto (=)</td>${periodos24_26.map((per, idx) => {
+const v = transferNetoArr[idx];
+const txt = v > 0 ? `+${v}` : `${v}`;
+return `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "TRANSFERS", per, titulo: txt, titleAttr: "IN - OUT", btnCls: "bg-slate-800/80 hover:bg-slate-700/90 border-slate-700/80", mainCls: v === 0 ? "text-slate-300" : v > 0 ? "text-emerald-300" : "text-rose-300", sinXls: true })}</td>`;
+}).join("")}</tr>`;
 
 const filasRatiosDef = [
 { label: "Graduates % (-)", textCls: "text-slate-200", mainCls: "text-slate-100", vals: graduatesPctArr },
@@ -1325,7 +1393,7 @@ const filasRatiosDef = [
 ];
 const filasRatiosHtml = filasRatiosDef.map(rDef => `<tr class="border-b border-slate-800/70 bg-slate-950/60"><td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs ${rDef.textCls}">${escaparHtml(rDef.label)}</td>${periodos24_26.map((per, idx) => `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: `RATIO_${rDef.label}`, per, titulo: fmtPct(rDef.vals[idx]), mainCls: rDef.mainCls, sinXls: true, sinRecuadro: true })}</td>`).join("")}</tr>`).join("");
 
-tabla.innerHTML = theadHtml + `<tbody>${filaPriorHtml}${filaEgresadosHtml}${filaDesertoresHtml}${filaNoIniciadoHtml}${filasNeRePaHtml}${filaPeakHtml}${filaIntraHtml}${filaTeHtml}${filaTransfersHtml}${filasRatiosHtml}</tbody>`;
+tabla.innerHTML = theadHtml + `<tbody>${filaPriorHtml}${filaEgresadosHtml}${filaDesertoresHtml}${filaNoIniciadoHtml}${filasNeRePaHtml}${filaPeakHtml}${filaIntraHtml}${filaTeHtml}${filaTransferInHtml}${filaTransferOutHtml}${filaTransfersNetoHtml}${filasRatiosHtml}</tbody>`;
 
 const obtenerFilasCeldaMatriz = (cond, per, perRef) => {
 if (cond === "EGRESADOS") return egresadosPorPeriodoCorrido.get(per) || [];
@@ -1334,7 +1402,12 @@ if (cond === "TE") return teFilasPorPeriodo.get(per) || [];
 if (cond === "PRIOR_INTAKE") return teFilasPorPeriodo.get(perRef) || [];
 if (cond === "NO_INICIADO") return noIniciadoFilasPorPeriodo.get(per) || [];
 if (cond === "DESERTORES") return desertoresFilasPorPeriodo.get(per) || [];
-if (cond === "TRANSFERS") return transfersFilasPorPeriodo.get(per) || [];
+if (cond === "TRANSFER_IN") return transferInFilasPorPeriodo.get(per) || [];
+if (cond === "TRANSFER_OUT") return transferOutFilasPorPeriodo.get(per) || [];
+if (cond === "TRANSFERS") return [
+...(transferInFilasPorPeriodo.get(per) || []),
+...(transferOutFilasPorPeriodo.get(per) || []),
+];
 return celdasMap.get(`${cond}__${per}`) || [];
 };
 
