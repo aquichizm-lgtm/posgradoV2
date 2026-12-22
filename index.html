@@ -284,7 +284,17 @@
 
     const obtenerPeriodoFila = (r) => limpiarTexto(r.cod_periodo_calc || r.Mat_Periodo || r.cod_periodo_sigu).toUpperCase();
 
-    const obtenerCarreraFila = (r) => limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu);
+    const obtenerGradoFila = (r) => limpiarTexto(r.grado_norm || r.cod_grado_sigu || "POSGRADO");
+
+    const obtenerCarreraFila = (r) => limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu || "SIN_PROG");
+
+    const obtenerLlaveGca = (r) => {
+      const directa = limpiarTexto(r.llave_alumno_carrera);
+      if (directa) return directa;
+      const alum = limpiarTexto(r.cod_alumno);
+      if (!alum) return "";
+      return `${obtenerGradoFila(r)}||${obtenerCarreraFila(r)}||${alum}`;
+    };
 
     const obtenerPeriodoEgresoFila = (r) => {
       const v = limpiarTexto(r.periodo_egreso_calc ?? r.cod_periodo_egreso_raw ?? r.cod_periodo_egreso).toUpperCase();
@@ -390,8 +400,8 @@
         const codCurso = limpiarTexto(r.cod_curso).toUpperCase();
         if (!alum || !per || !codCurso) return;
 
-        const grado = limpiarTexto(r.grado_norm || r.cod_grado_sigu || "POSGRADO");
-        const carrera = obtenerCarreraFila(r) || "SIN_PROG";
+        const grado = obtenerGradoFila(r);
+        const carrera = obtenerCarreraFila(r);
         const key = `${grado}||${carrera}||${alum}||${per}`;
         const prev = indexCursosAlumnoPeriodo.get(key)?.get(codCurso);
 
@@ -504,7 +514,7 @@
       baseData.forEach(r => {
         const carrera = obtenerCarreraFila(r);
         if (!carrera) return;
-        const grado = limpiarTexto(r.grado_norm || r.cod_grado_sigu || "—");
+        const grado = obtenerGradoFila(r);
         const clave = `${grado}||${carrera}`;
         if (!mapa.has(clave)) {
           mapa.set(clave, {
@@ -512,7 +522,7 @@
             carrera_unificada: carrera,
             norm: normalizarClaveCarrera(carrera),
             tokens: tokensCarrera(normalizarClaveCarrera(carrera)),
-            alumnos: new Set(),
+            llaves: new Set(),
             registros: 0,
             periodos: new Set(),
             posibles_variantes: [],
@@ -520,8 +530,8 @@
         }
         const item = mapa.get(clave);
         item.registros += 1;
-        const alum = limpiarTexto(r.cod_alumno);
-        if (alum) item.alumnos.add(alum);
+        const llave = obtenerLlaveGca(r);
+        if (llave) item.llaves.add(llave);
         const per = obtenerPeriodoFila(r);
         if (per) item.periodos.add(per);
       });
@@ -551,7 +561,7 @@
           return {
             grado_norm: x.grado_norm,
             carrera_unificada: x.carrera_unificada,
-            alumnos_unicos: x.alumnos.size,
+            alumnos_unicos: x.llaves.size,
             total_registros: x.registros,
             total_periodos: pers.length,
             primer_periodo: pers[0] || "—",
@@ -612,7 +622,7 @@
             <th class="py-3 px-3 font-semibold w-12">#</th>
             <th class="py-3 px-3 font-semibold min-w-[280px]">carrera_unificada</th>
             <th class="py-3 px-3 font-semibold">grado_norm</th>
-            <th class="py-3 px-3 font-semibold text-right">Alumnos únicos</th>
+            <th class="py-3 px-3 font-semibold text-right">Alumnos-carrera</th>
             <th class="py-3 px-3 font-semibold text-right">Registros</th>
             <th class="py-3 px-3 font-semibold text-center">Rango periodos</th>
             <th class="py-3 px-3 font-semibold min-w-[240px]">Posibles variantes similares</th>
@@ -637,7 +647,7 @@
         carrera_unificada: item.carrera_unificada,
         carrera_corregida: item.carrera_unificada,
         grado_norm: item.grado_norm,
-        alumnos_unicos: item.alumnos_unicos,
+        alumnos_carrera_unicos: item.alumnos_unicos,
         total_registros: item.total_registros,
         total_periodos: item.total_periodos,
         primer_periodo: item.primer_periodo,
@@ -716,13 +726,13 @@
       const mapa = new Map();
       filasBaseFiltradas.forEach(r => {
         const per = obtenerPeriodoFila(r);
-        const alum = limpiarTexto(r.cod_alumno);
+        const llave = obtenerLlaveGca(r);
         const cur = limpiarTexto(r.cod_curso);
         const val = Number(r.es_valido_calculo);
-        if (!per || !alum || !cur) return;
+        if (!per || !llave || !cur) return;
         if (val === 1 || Number.isNaN(val)) {
           if (!mapa.has(per)) mapa.set(per, new Set());
-          mapa.get(per).add(alum);
+          mapa.get(per).add(llave);
         }
       });
       return mapa;
@@ -746,14 +756,16 @@
       const filas = Array.isArray(filasCelda) ? filasCelda : [];
       const mapaUnicos = new Map();
       filas.forEach(r => {
+        const llave = obtenerLlaveGca(r);
         const cod = limpiarTexto(r.cod_alumno);
-        if (!cod) return;
+        if (!llave || !cod) return;
 
-        const grado = limpiarTexto(r.grado_norm || r.cod_grado_sigu);
+        const grado = obtenerGradoFila(r);
         const carrera = obtenerCarreraFila(r);
 
-        if (!mapaUnicos.has(cod)) {
-          mapaUnicos.set(cod, {
+        if (!mapaUnicos.has(llave)) {
+          mapaUnicos.set(llave, {
+            llave_alumno_carrera: llave,
             cod_alumno: cod,
             condicion_celda: condicion,
             grado_norm: grado,
@@ -762,11 +774,11 @@
         }
       });
 
-      const hojaUnica = [...mapaUnicos.values()].sort((a, b) => a.cod_alumno.localeCompare(b.cod_alumno));
+      const hojaUnica = [...mapaUnicos.values()].sort((a, b) => a.llave_alumno_carrera.localeCompare(b.llave_alumno_carrera));
       const wb = XLSX.utils.book_new();
       const ws = XLSX.utils.json_to_sheet(
-        hojaUnica.length ? hojaUnica : [{ cod_alumno: "", condicion_celda: condicion, grado_norm: "", carrera_unificada: "" }],
-        { header: ["cod_alumno", "condicion_celda", "grado_norm", "carrera_unificada"] }
+        hojaUnica.length ? hojaUnica : [{ llave_alumno_carrera: "", cod_alumno: "", condicion_celda: condicion, grado_norm: "", carrera_unificada: "" }],
+        { header: ["llave_alumno_carrera", "cod_alumno", "condicion_celda", "grado_norm", "carrera_unificada"] }
       );
       XLSX.utils.book_append_sheet(wb, ws, "Detalle");
 
@@ -796,7 +808,7 @@
           registrosMeta.push({
             condicion: f.condicion,
             periodo: per,
-            alumnos_unicos: f.valores[idx],
+            alumnos_carrera_unicos: f.valores[idx],
             total_registros: f.registros?.[idx] ?? "",
           });
         });
@@ -829,19 +841,21 @@
       };
 
       const headers = [
-        "cod_alumno", "grado_norm", "carrera_unificada", "mes_inicio",
+        "llave_alumno_carrera", "cod_alumno", "grado_norm", "carrera_unificada", "mes_inicio",
         "cod_periodo_calc", "mes_inicio_calc", "cod_periodo_sigu", "mes_inicio_sigu",
         "condicion_ne_re_pa", "estado_periodo_calc",
       ];
       const filasSalida = [];
       filasBase.forEach(r => {
         const cod = limpiarTexto(r.cod_alumno);
-        if (!cod) return;
+        const llave = obtenerLlaveGca(r);
+        if (!cod || !llave) return;
         const perCalc = obtenerPeriodoFila(r);
         if (!perCalc || !periodosExportSet.has(perCalc)) return;
         filasSalida.push({
+          llave_alumno_carrera: llave,
           cod_alumno: cod,
-          grado_norm: limpiarTexto(r.grado_norm || r.cod_grado_sigu),
+          grado_norm: obtenerGradoFila(r),
           carrera_unificada: obtenerCarreraFila(r),
           mes_inicio: obtenerMesInicioBase(r),
           cod_periodo_calc: perCalc,
@@ -854,7 +868,7 @@
       });
 
       filasSalida.sort((a, b) =>
-        a.cod_alumno.localeCompare(b.cod_alumno) ||
+        a.llave_alumno_carrera.localeCompare(b.llave_alumno_carrera) ||
         cmpPeriodo(a.cod_periodo_calc, b.cod_periodo_calc) ||
         cmpPeriodo(a.cod_periodo_sigu, b.cod_periodo_sigu)
       );
@@ -892,16 +906,16 @@
     }
 
     function abrirDetallePeakEnrollment(periodo) {
-      const reCnt = new Set((ctxMatrizTe.celdasMap.get(`RE__${periodo}`) || []).map(x => limpiarTexto(x.cod_alumno)).filter(Boolean)).size;
-      const paCnt = new Set((ctxMatrizTe.celdasMap.get(`PA__${periodo}`) || []).map(x => limpiarTexto(x.cod_alumno)).filter(Boolean)).size;
-      const neCnt = new Set((ctxMatrizTe.celdasMap.get(`NE__${periodo}`) || []).map(x => limpiarTexto(x.cod_alumno)).filter(Boolean)).size;
+      const reCnt = new Set((ctxMatrizTe.celdasMap.get(`RE__${periodo}`) || []).map(obtenerLlaveGca).filter(Boolean)).size;
+      const paCnt = new Set((ctxMatrizTe.celdasMap.get(`PA__${periodo}`) || []).map(obtenerLlaveGca).filter(Boolean)).size;
+      const neCnt = new Set((ctxMatrizTe.celdasMap.get(`NE__${periodo}`) || []).map(obtenerLlaveGca).filter(Boolean)).size;
       const peak = reCnt + paCnt + neCnt;
 
       mostrarModal(
         `Detalle Peak Enrollment · Periodo ${periodo}`,
         `
           <div class="bg-slate-950/80 border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300">
-            Fórmula: <span class="font-semibold text-white">Re enrollment + Positive Attrition Total (PA) + New enrollment (NE)</span>
+            Fórmula (llave grado+carrera+alumno): <span class="font-semibold text-white">Re enrollment + Positive Attrition Total (PA) + New enrollment (NE)</span>
           </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
             <div class="bg-amber-950/40 border border-amber-700/60 rounded-lg p-3"><div class="text-[11px] text-amber-300">Re enrollment</div><div class="text-base font-bold text-white mt-0.5">${reCnt.toLocaleString()}</div></div>
@@ -918,16 +932,16 @@
         abrirDetallePeakEnrollment(periodo);
         return;
       }
-      const alumnosUnicosPeriodo = new Set(filasCelda.map(r => limpiarTexto(r.cod_alumno)).filter(Boolean));
+      const llavesUnicasPeriodo = new Set(filasCelda.map(obtenerLlaveGca).filter(Boolean));
       const totalAparicionesTodosMeses = filasCelda.length;
 
       const porMes = new Map();
       filasCelda.forEach(r => {
         const mes = condicion === "EGRESADOS" ? (obtenerPeriodoEgresoFila(r) || obtenerMesInicioCalc(r)) : obtenerMesInicioCalc(r);
-        const alum = limpiarTexto(r.cod_alumno);
-        if (!porMes.has(mes)) porMes.set(mes, { mes, alumnosUnicos: new Set(), totalFilas: 0, motivos: new Map(), estados: new Map() });
+        const llave = obtenerLlaveGca(r);
+        if (!porMes.has(mes)) porMes.set(mes, { mes, llavesUnicas: new Set(), totalFilas: 0, motivos: new Map(), estados: new Map() });
         const entry = porMes.get(mes);
-        if (alum) entry.alumnosUnicos.add(alum);
+        if (llave) entry.llavesUnicas.add(llave);
         entry.totalFilas += 1;
         const mot = limpiarTexto(r.motivo_ne_re_pa);
         if (mot && mot !== "SIN_CURSO_NO_APLICA") entry.motivos.set(mot, (entry.motivos.get(mot) || 0) + 1);
@@ -936,20 +950,20 @@
       });
 
       const filasHtml = [...porMes.values()]
-        .sort((a, b) => b.alumnosUnicos.size - a.alumnosUnicos.size || String(a.mes).localeCompare(String(b.mes)))
+        .sort((a, b) => b.llavesUnicas.size - a.llavesUnicas.size || String(a.mes).localeCompare(String(b.mes)))
         .map(item => {
-          const unicosMes = item.alumnosUnicos.size;
-          const listaCodigos = [...item.alumnosUnicos].sort().join(", ");
+          const unicosMes = item.llavesUnicas.size;
+          const listaLlaves = [...item.llavesUnicas].sort().join(", ");
           return `
-            <div data-alumno-item="${escaparHtml(`${item.mes} ${listaCodigos}`)}" class="bg-slate-800/80 border border-slate-700/80 rounded-lg p-3 space-y-1.5">
+            <div data-alumno-item="${escaparHtml(`${item.mes} ${listaLlaves}`)}" class="bg-slate-800/80 border border-slate-700/80 rounded-lg p-3 space-y-1.5">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="font-semibold text-white text-sm">Corte: <span class="text-sky-300">${escaparHtml(item.mes)}</span></div>
                 <div class="flex items-center gap-2 text-xs">
-                  <span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-semibold">Únicos: ${unicosMes.toLocaleString()}</span>
+                  <span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700/60 font-semibold">Únicos (G+C+A): ${unicosMes.toLocaleString()}</span>
                   <span class="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-700/60 font-semibold">Reg.: ${item.totalFilas.toLocaleString()}</span>
                 </div>
               </div>
-              <div class="text-[11px] text-slate-300 break-words pt-1 border-t border-slate-700/60">${escaparHtml(listaCodigos || "—")}</div>
+              <div class="text-[11px] text-slate-300 break-words pt-1 border-t border-slate-700/60">${escaparHtml(listaLlaves || "—")}</div>
             </div>
           `;
         }).join("");
@@ -959,7 +973,7 @@
         `
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pb-2">
             <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"><div class="text-[11px] text-slate-400">Concepto</div><div class="text-sm font-bold text-white mt-0.5">${escaparHtml(condicion)} · ${escaparHtml(periodo)}</div></div>
-            <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"><div class="text-[11px] text-slate-400">Alumnos únicos</div><div class="text-sm font-bold text-emerald-300 mt-0.5">${alumnosUnicosPeriodo.size.toLocaleString()}</div></div>
+            <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"><div class="text-[11px] text-slate-400">Únicos (grado+carrera+alumno)</div><div class="text-sm font-bold text-emerald-300 mt-0.5">${llavesUnicasPeriodo.size.toLocaleString()}</div></div>
             <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"><div class="text-[11px] text-slate-400">Total registros</div><div class="text-sm font-bold text-indigo-300 mt-0.5">${totalAparicionesTodosMeses.toLocaleString()}</div></div>
           </div>
           ${filasHtml || `<div class="text-xs text-slate-400">Sin registros en este corte.</div>`}
@@ -994,7 +1008,16 @@
         const per = btn.getAttribute("data-per");
         const perRef = btn.getAttribute("data-per-ref");
         const filas = obtenerFilasCeldaMatriz(cond, per, perRef) || [];
-        const matched = [...new Set(filas.map(r => limpiarTexto(r.cod_alumno)).filter(cod => cod && cod.toLowerCase().includes(q)))];
+        const matched = [...new Set(
+          filas
+            .filter(r => {
+              const cod = limpiarTexto(r.cod_alumno).toLowerCase();
+              const llave = obtenerLlaveGca(r).toLowerCase();
+              return (cod && cod.includes(q)) || (llave && llave.includes(q));
+            })
+            .map(r => limpiarTexto(r.cod_alumno))
+            .filter(Boolean)
+        )];
         if (matched.length > 0) {
           matched.forEach(c => alumnosUnicosMatch.add(c));
           btn.closest(".relative")?.classList.add("celda-match-alumno");
@@ -1035,12 +1058,12 @@
       const fCantCarreras = document.getElementById("filtroCantCarrerasMatriz").value;
 
       const filasBaseFiltradas = baseData.filter(r =>
-        limpiarTexto(r.cod_alumno) && pasaFiltroCarreraYCantidad(r, fCarrera, fCantCarreras, conteoPorAlumno)
+        obtenerLlaveGca(r) && pasaFiltroCarreraYCantidad(r, fCarrera, fCantCarreras, conteoPorAlumno)
       );
       const cursosPorPeriodoMap = construirMapaAlumnosConCursoPorPeriodo(filasBaseFiltradas);
 
       const egresadosPorPeriodoCorrido = new Map();
-      const egresadosAlumnoKeyVistos = new Set();
+      const egresadosLlaveKeyVistos = new Set();
       filasBaseFiltradas.forEach(r => {
         const perEgOrig = obtenerPeriodoEgresoFila(r);
         if (!perEgOrig) return;
@@ -1048,11 +1071,12 @@
         if (!perCorrido) return;
         const anioCorr = extraerAnioPeriodo(perCorrido);
         if (anioCorr === null || anioCorr < 2023 || anioCorr > 2026) return;
-        const alum = limpiarTexto(r.cod_alumno);
-        const keyDedupe = `${perCorrido}__${alum}`;
+        const llave = obtenerLlaveGca(r);
+        if (!llave) return;
+        const keyDedupe = `${perCorrido}__${llave}`;
         if (!egresadosPorPeriodoCorrido.has(perCorrido)) egresadosPorPeriodoCorrido.set(perCorrido, []);
-        if (!egresadosAlumnoKeyVistos.has(keyDedupe)) {
-          egresadosAlumnoKeyVistos.add(keyDedupe);
+        if (!egresadosLlaveKeyVistos.has(keyDedupe)) {
+          egresadosLlaveKeyVistos.add(keyDedupe);
           egresadosPorPeriodoCorrido.get(perCorrido).push(r);
         }
       });
@@ -1066,10 +1090,10 @@
       const basePorPeriodo = new Map();
       filasCondCalc.forEach(r => {
         const per = obtenerPeriodoFila(r);
-        const alum = limpiarTexto(r.cod_alumno);
-        if (!per || !alum) return;
+        const llave = obtenerLlaveGca(r);
+        if (!per || !llave) return;
         if (!basePorPeriodo.has(per)) basePorPeriodo.set(per, new Set());
-        basePorPeriodo.get(per).add(alum);
+        basePorPeriodo.get(per).add(llave);
       });
 
       const intraPorPeriodo = new Map(), intraFilasPorPeriodo = new Map(), intraFueraBasePorPeriodo = new Map();
@@ -1077,12 +1101,12 @@
         const per = obtenerPeriodoFila(r);
         const anio = extraerAnioPeriodo(per);
         if (anio === null || anio < 2023 || anio > 2026 || !esFilaBajaIntraciclo(r)) return;
-        const alum = limpiarTexto(r.cod_alumno);
-        if (!alum) return;
-        if (basePorPeriodo.get(per)?.has(alum)) {
+        const llave = obtenerLlaveGca(r);
+        if (!llave) return;
+        if (basePorPeriodo.get(per)?.has(llave)) {
           if (!intraPorPeriodo.has(per)) intraPorPeriodo.set(per, new Set());
           if (!intraFilasPorPeriodo.has(per)) intraFilasPorPeriodo.set(per, []);
-          intraPorPeriodo.get(per).add(alum);
+          intraPorPeriodo.get(per).add(llave);
           intraFilasPorPeriodo.get(per).push(r);
         } else {
           if (!intraFueraBasePorPeriodo.has(per)) intraFueraBasePorPeriodo.set(per, []);
@@ -1096,20 +1120,20 @@
       const celdasMap = new Map();
 
       filasCondCalc.forEach(r => {
-        const cond = obtenerCondicionFila(r), per = obtenerPeriodoFila(r), alum = limpiarTexto(r.cod_alumno);
-        if (!cond || !per || !alum) return;
+        const cond = obtenerCondicionFila(r), per = obtenerPeriodoFila(r), llave = obtenerLlaveGca(r);
+        if (!cond || !per || !llave) return;
         const key = `${cond}__${per}`;
         if (!celdasMap.has(key)) celdasMap.set(key, []);
         celdasMap.get(key).push(r);
       });
 
-      const teFilasPorPeriodo = new Map(), teAlumnosPorPeriodo = new Map();
+      const teFilasPorPeriodo = new Map(), teLlavesPorPeriodo = new Map();
       periodosCalc.forEach(per => {
         const baseSet = basePorPeriodo.get(per) || new Set();
         const intraSet = intraPorPeriodo.get(per) || new Set();
-        const teSet = new Set([...baseSet].filter(a => !intraSet.has(a)));
-        teAlumnosPorPeriodo.set(per, teSet);
-        teFilasPorPeriodo.set(per, filasCondCalc.filter(r => obtenerPeriodoFila(r) === per && teSet.has(limpiarTexto(r.cod_alumno))));
+        const teSet = new Set([...baseSet].filter(k => !intraSet.has(k)));
+        teLlavesPorPeriodo.set(per, teSet);
+        teFilasPorPeriodo.set(per, filasCondCalc.filter(r => obtenerPeriodoFila(r) === per && teSet.has(obtenerLlaveGca(r))));
       });
 
       const periodos24_26 = periodosCalc.filter(per => {
@@ -1124,32 +1148,32 @@
 
       periodos24_26.forEach((per, idx) => {
         const filasRe = celdasMap.get(`RE__${per}`) || [];
-        const reSet = new Set(filasRe.map(x => limpiarTexto(x.cod_alumno)).filter(Boolean));
-        const pa = new Set((celdasMap.get(`PA__${per}`) || []).map(x => limpiarTexto(x.cod_alumno)).filter(Boolean)).size;
-        const ne = new Set((celdasMap.get(`NE__${per}`) || []).map(x => limpiarTexto(x.cod_alumno)).filter(Boolean)).size;
+        const reSet = new Set(filasRe.map(obtenerLlaveGca).filter(Boolean));
+        const pa = new Set((celdasMap.get(`PA__${per}`) || []).map(obtenerLlaveGca).filter(Boolean)).size;
+        const ne = new Set((celdasMap.get(`NE__${per}`) || []).map(obtenerLlaveGca).filter(Boolean)).size;
         const filasEg = egresadosPorPeriodoCorrido.get(per) || [];
-        const egSet = new Set(filasEg.map(x => limpiarTexto(x.cod_alumno)).filter(Boolean));
+        const egSet = new Set(filasEg.map(obtenerLlaveGca).filter(Boolean));
         egresadosSetPorPeriodo.set(per, egSet);
         const intra = (intraPorPeriodo.get(per) || new Set()).size;
         const perPrev = idx === 0 ? correrPeriodoAnterior(per) : periodos24_26[idx - 1];
-        const priorSet = perPrev ? (teAlumnosPorPeriodo.get(perPrev) || new Set()) : new Set();
+        const priorSet = perPrev ? (teLlavesPorPeriodo.get(perPrev) || new Set()) : new Set();
         const priorIntake = priorSet.size;
         priorArr.push(priorIntake);
 
-        const noIniciadoSet = new Set([...reSet].filter(cod => !priorSet.has(cod)));
+        const noIniciadoSet = new Set([...reSet].filter(k => !priorSet.has(k)));
         noIniciadoSetPorPeriodo.set(per, noIniciadoSet);
-        noIniciadoFilasPorPeriodo.set(per, filasRe.filter(r => noIniciadoSet.has(limpiarTexto(r.cod_alumno))));
+        noIniciadoFilasPorPeriodo.set(per, filasRe.filter(r => noIniciadoSet.has(obtenerLlaveGca(r))));
         noIniciadoArr.push(noIniciadoSet.size);
         noIniciadoMetaPorPeriodo.set(per, { perPrev: perPrev || "—", priorTotal: priorIntake, reTotal: reSet.size, noIniciadoTotal: noIniciadoSet.size });
 
-        const restantes = new Set([...priorSet].filter(cod => !egSet.has(cod) && !reSet.has(cod) && !noIniciadoSet.has(cod)));
+        const restantes = new Set([...priorSet].filter(k => !egSet.has(k) && !reSet.has(k) && !noIniciadoSet.has(k)));
         desertoresSetPorPeriodo.set(per, restantes);
         desertoresArr.push(restantes.size);
-        desertoresFilasPorPeriodo.set(per, (perPrev ? (teFilasPorPeriodo.get(perPrev) || []) : []).filter(r => restantes.has(limpiarTexto(r.cod_alumno))));
+        desertoresFilasPorPeriodo.set(per, (perPrev ? (teFilasPorPeriodo.get(perPrev) || []) : []).filter(r => restantes.has(obtenerLlaveGca(r))));
         desertoresMetaPorPeriodo.set(per, { perPrev: perPrev || "—", priorTotal: priorIntake, reTotal: reSet.size, egTotal: egSet.size, noIniciadoTotal: noIniciadoSet.size });
 
         egresadosArr.push(egSet.size); intraArr.push(intra);
-        teArr.push((teAlumnosPorPeriodo.get(per) || new Set()).size);
+        teArr.push((teLlavesPorPeriodo.get(per) || new Set()).size);
         paArr.push(pa); peakArr.push(reSet.size + pa + ne);
       });
 
@@ -1158,7 +1182,7 @@
       const positiveAttritionPctArr = periodos24_26.map((_, i) => priorArr[i] > 0 ? paArr[i] / priorArr[i] : 0);
       const netAttritionPctArr = periodos24_26.map((_, i) => (priorArr[i] > 0 ? (paArr[i] + desertoresArr[i]) / priorArr[i] : 0) + (peakArr[i] > 0 ? intraArr[i] / peakArr[i] : 0));
 
-      const obtenerValoresCond = (cond) => periodos24_26.map(per => new Set((celdasMap.get(`${cond}__${per}`) || []).map(x => limpiarTexto(x.cod_alumno)).filter(Boolean)).size);
+      const obtenerValoresCond = (cond) => periodos24_26.map(per => new Set((celdasMap.get(`${cond}__${per}`) || []).map(obtenerLlaveGca).filter(Boolean)).size);
       const obtenerRegistrosCond = (cond) => periodos24_26.map(per => (celdasMap.get(`${cond}__${per}`) || []).length);
 
       ctxMatrizTe = {
@@ -1170,9 +1194,9 @@
             { condicion: "Graduates (-)", formulaRef: "desplazado +1P", valores: egresadosArr, registros: [] },
             { condicion: "Attrition (-)", formulaRef: "PRIOR - EG - RE - NO_INICIADO", valores: desertoresArr, registros: [] },
             { condicion: "No Iniciado", formulaRef: "RE(p) fuera de PRIOR", valores: noIniciadoArr, registros: [] },
-            { condicion: "Re enrollment", formulaRef: "base", valores: obtenerValoresCond("RE"), registros: obtenerRegistrosCond("RE") },
-            { condicion: "Positive Attrition Total (PA)", formulaRef: "base", valores: obtenerValoresCond("PA"), registros: obtenerRegistrosCond("PA") },
-            { condicion: "New enrollment (NE)", formulaRef: "base", valores: obtenerValoresCond("NE"), registros: obtenerRegistrosCond("NE") },
+            { condicion: "Re enrollment", formulaRef: "base (G+C+A)", valores: obtenerValoresCond("RE"), registros: obtenerRegistrosCond("RE") },
+            { condicion: "Positive Attrition Total (PA)", formulaRef: "base (G+C+A)", valores: obtenerValoresCond("PA"), registros: obtenerRegistrosCond("PA") },
+            { condicion: "New enrollment (NE)", formulaRef: "base (G+C+A)", valores: obtenerValoresCond("NE"), registros: obtenerRegistrosCond("NE") },
             { condicion: "Peak Enrollment", formulaRef: "RE + PA + NE", valores: peakArr, registros: [] },
             { condicion: "Intra period attrition (-)", formulaRef: "bajas en base", valores: intraArr, registros: [] },
             { condicion: "Total Enrollment", formulaRef: "(NE+RE+PA)-INTRA", valores: teArr, registros: [] },
@@ -1195,8 +1219,8 @@
       const filaPriorHtml = `<tr class="border-b border-slate-800/70 bg-indigo-950/20"><td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-indigo-300">Enrollment Prior Intake</td>${periodos24_26.map((per, idx) => {
         const perPrev = idx === 0 ? correrPeriodoAnterior(per) : periodos24_26[idx - 1];
         if (!perPrev) return `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>`;
-        const val = teAlumnosPorPeriodo.get(perPrev)?.size || 0;
-        return `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "PRIOR_INTAKE", per, perRef: perPrev, titulo: val.toLocaleString(), titleAttr: `TE de ${perPrev}`, btnCls: "bg-indigo-950/45 hover:bg-indigo-900/65 border-indigo-700/60", mainCls: "text-indigo-200", dlCls: "bg-indigo-950/90 text-indigo-200 border-indigo-600/70" })}</td>`;
+        const val = teLlavesPorPeriodo.get(perPrev)?.size || 0;
+        return `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "PRIOR_INTAKE", per, perRef: perPrev, titulo: val.toLocaleString(), titleAttr: `TE (G+C+A) de ${perPrev}`, btnCls: "bg-indigo-950/45 hover:bg-indigo-900/65 border-indigo-700/60", mainCls: "text-indigo-200", dlCls: "bg-indigo-950/90 text-indigo-200 border-indigo-600/70" })}</td>`;
       }).join("")}</tr>`;
 
       const filaEgresadosHtml = `<tr class="border-b border-slate-800/70 bg-rose-950/15"><td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-rose-300">Graduates (-)</td>${periodos24_26.map((per, idx) => egresadosArr[idx] === 0 ? `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>` : `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "EGRESADOS", per, titulo: egresadosArr[idx].toLocaleString(), titleAttr: `Graduates (-) en ${per}`, btnCls: "bg-rose-950/45 hover:bg-rose-900/65 border-rose-700/60", mainCls: "text-rose-200", dlCls: "bg-rose-950/90 text-rose-200 border-rose-600/70" })}</td>`).join("")}</tr>`;
@@ -1217,8 +1241,8 @@
       const labelCondCls = { RE: "text-amber-300", PA: "text-sky-300", NE: "text-emerald-300" };
       const labelCondTexto = { RE: "Re enrollment", PA: "Positive Attrition Total (PA)", NE: "New enrollment (NE)" };
       const filasNeRePaHtml = condiciones.map(cond => `<tr class="border-b border-slate-800/70 hover:bg-slate-900/40"><td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs ${labelCondCls[cond]}">${escaparHtml(labelCondTexto[cond])}</td>${periodos24_26.map(per => {
-        const cant = new Set((celdasMap.get(`${cond}__${per}`) || []).map(x => limpiarTexto(x.cod_alumno)).filter(Boolean)).size;
-        return cant === 0 ? `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>` : `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond, per, titulo: cant.toLocaleString(), titleAttr: "Clic para ver detalle", btnCls: "bg-slate-800/80 hover:bg-slate-700/90 border-slate-700/80", mainCls: "text-white", dlCls: "bg-slate-900/90 text-slate-200 border-slate-600/80" })}</td>`;
+        const cant = new Set((celdasMap.get(`${cond}__${per}`) || []).map(obtenerLlaveGca).filter(Boolean)).size;
+        return cant === 0 ? `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>` : `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond, per, titulo: cant.toLocaleString(), titleAttr: "Clic para ver detalle (G+C+A)", btnCls: "bg-slate-800/80 hover:bg-slate-700/90 border-slate-700/80", mainCls: "text-white", dlCls: "bg-slate-900/90 text-slate-200 border-slate-600/80" })}</td>`;
       }).join("")}</tr>`).join("");
 
       const filaPeakHtml = `<tr class="border-b border-slate-800/70 bg-slate-950/50"><td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs text-slate-200">Peak Enrollment</td>${periodos24_26.map((per, idx) => `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "PEAK_ENROLLMENT", per, titulo: peakArr[idx].toLocaleString(), titleAttr: "RE + PA + NE", btnCls: "bg-slate-800/80 hover:bg-slate-700/90 border-slate-700/80", mainCls: "text-slate-100", sinXls: true })}</td>`).join("")}</tr>`;
@@ -1317,7 +1341,7 @@
       if (!rows.length) return;
 
       const primera = rows[0];
-      const gradoKey = limpiarTexto(primera.grado_norm || primera.cod_grado_sigu || "POSGRADO");
+      const gradoKey = obtenerGradoFila(primera);
       const progNombre = obtenerCarreraFila(primera);
       const periodosActivos = [...new Set(rows.filter(r => Number(r.es_valido_calculo) === 1).map(obtenerPeriodoFila).filter(Boolean))];
       const grupoOrigen = rows.find(r => r.grupo_origen)?.grupo_origen || null;
