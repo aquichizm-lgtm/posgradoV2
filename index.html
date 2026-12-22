@@ -42,6 +42,12 @@
           <select id="filtroCarreraMatriz" class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-2.5 py-1.5 max-w-[270px]">
             <option value="__ALL__">Todas</option>
           </select>
+
+          <label for="filtroCantCarrerasMatriz" class="text-xs text-slate-400 whitespace-nowrap">Carreras (2024+):</label>
+          <select id="filtroCantCarrerasMatriz" class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-2.5 py-1.5">
+            <option value="__ALL__">Todas</option>
+          </select>
+
           <div class="relative flex items-center">
             <input id="buscarAlumnoMatriz" type="text" placeholder="Buscar alumno..."
               class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-2.5 py-1.5 w-36 pr-6" />
@@ -231,6 +237,8 @@
 
     const obtenerPeriodoFila = (r) => limpiarTexto(r.cod_periodo_calc || r.Mat_Periodo || r.cod_periodo_sigu).toUpperCase();
 
+    const obtenerCarreraFila = (r) => limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu);
+
     const obtenerPeriodoEgresoFila = (r) => {
       const v = limpiarTexto(r.periodo_egreso_calc ?? r.cod_periodo_egreso_raw ?? r.cod_periodo_egreso).toUpperCase();
       return (!v || ["NAN", "NONE", "NULL", "UNDEFINED"].includes(v)) ? "" : v;
@@ -336,7 +344,7 @@
         if (!alum || !per || !codCurso) return;
 
         const grado = limpiarTexto(r.grado_norm || r.cod_grado_sigu || "POSGRADO");
-        const carrera = limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu || "SIN_PROG");
+        const carrera = obtenerCarreraFila(r) || "SIN_PROG";
         const key = `${grado}||${carrera}||${alum}||${per}`;
         const prev = indexCursosAlumnoPeriodo.get(key)?.get(codCurso);
 
@@ -435,13 +443,36 @@
       }
     }
 
-    function poblarFiltrosMatriz() {
+    function construirMapaCarreras2024Plus() {
+      const carrerasPorAlumno = new Map();
+      baseData.forEach(r => {
+        const alum = limpiarTexto(r.cod_alumno);
+        if (!alum) return;
+        const anio = extraerAnioPeriodo(obtenerPeriodoFila(r));
+        if (anio === null || anio < 2024) return;
+        const carrera = obtenerCarreraFila(r);
+        if (!carrera) return;
+        if (!carrerasPorAlumno.has(alum)) carrerasPorAlumno.set(alum, new Set());
+        carrerasPorAlumno.get(alum).add(carrera);
+      });
+
+      const conteoPorAlumno = new Map();
+      let maxCarreras = 0;
+      carrerasPorAlumno.forEach((setCar, alum) => {
+        const cnt = setCar.size;
+        conteoPorAlumno.set(alum, cnt);
+        if (cnt > maxCarreras) maxCarreras = cnt;
+      });
+      return { conteoPorAlumno, maxCarreras };
+    }
+
+    function poblarFiltrosMatriz(maxCarreras = 0) {
       const selCarrera = document.getElementById("filtroCarreraMatriz");
       const prevCarrera = selCarrera.value || "__ALL__";
 
       const carreras = [...new Set(
         baseData
-          .map(r => limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu))
+          .map(obtenerCarreraFila)
           .filter(Boolean)
       )].sort();
 
@@ -449,12 +480,27 @@
         carreras.map(c => `<option value="${escaparHtml(c)}">${escaparHtml(c)}</option>`).join("");
 
       if ([...selCarrera.options].some(o => o.value === prevCarrera)) selCarrera.value = prevCarrera;
+
+      const selCant = document.getElementById("filtroCantCarrerasMatriz");
+      const prevCant = selCant.value || "__ALL__";
+      const opcionesCant = [`<option value="__ALL__">Todas</option>`];
+      for (let i = 1; i <= maxCarreras; i++) {
+        opcionesCant.push(`<option value="${i}">${i} ${i === 1 ? "carrera" : "carreras"}</option>`);
+      }
+      selCant.innerHTML = opcionesCant.join("");
+      if ([...selCant.options].some(o => o.value === prevCant)) selCant.value = prevCant;
     }
 
-    function pasaFiltroCarrera(r, fCarrera) {
-      if (fCarrera !== "__ALL__") {
-        const c = limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu);
-        if (c !== fCarrera) return false;
+    function pasaFiltroCarreraYCantidad(r, fCarrera, fCantCarreras, conteoPorAlumno) {
+      if (fCarrera !== "__ALL__" && obtenerCarreraFila(r) !== fCarrera) {
+        return false;
+      }
+      if (fCantCarreras !== "__ALL__") {
+        const objetivo = parseInt(fCantCarreras, 10);
+        const alum = limpiarTexto(r.cod_alumno);
+        if ((conteoPorAlumno.get(alum) || 0) !== objetivo) {
+          return false;
+        }
       }
       return true;
     }
@@ -475,6 +521,15 @@
       return mapa;
     }
 
+    function obtenerTagFiltroExport() {
+      const fCarrera = limpiarTexto(document.getElementById("filtroCarreraMatriz")?.value || "__ALL__");
+      const fCant = limpiarTexto(document.getElementById("filtroCantCarrerasMatriz")?.value || "__ALL__");
+      const partes = [];
+      if (fCarrera !== "__ALL__") partes.push("filtrado");
+      if (fCant !== "__ALL__") partes.push(`${fCant}car`);
+      return partes.length ? `_${partes.join("_")}` : "";
+    }
+
     function descargarExcelCeldaMatriz(condicion, periodo, filasCelda) {
       if (typeof XLSX === "undefined") {
         alert("No se cargó la librería XLSX para exportar Excel.");
@@ -488,7 +543,7 @@
         if (!cod) return;
 
         const grado = limpiarTexto(r.grado_norm || r.cod_grado_sigu);
-        const carrera = limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu);
+        const carrera = obtenerCarreraFila(r);
 
         if (!mapaUnicos.has(cod)) {
           mapaUnicos.set(cod, {
@@ -508,9 +563,7 @@
       );
       XLSX.utils.book_append_sheet(wb, ws, "Detalle");
 
-      const fCarrera = limpiarTexto(document.getElementById("filtroCarreraMatriz")?.value || "Todas");
-      const tagFiltro = fCarrera !== "__ALL__" ? "_filtrado" : "";
-      XLSX.writeFile(wb, `${condicion}_${periodo}${tagFiltro}.xlsx`);
+      XLSX.writeFile(wb, `${condicion}_${periodo}${obtenerTagFiltroExport()}.xlsx`);
     }
 
     function descargarExcelMatrizCantidades() {
@@ -543,9 +596,7 @@
       });
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(registrosMeta), "Detalle_Registros");
 
-      const fCarrera = limpiarTexto(document.getElementById("filtroCarreraMatriz")?.value || "Todas");
-      const tagFiltro = fCarrera !== "__ALL__" ? "_filtrado" : "";
-      XLSX.writeFile(wb, `Matriz_Cantidades_2024_2026${tagFiltro}.xlsx`);
+      XLSX.writeFile(wb, `Matriz_Cantidades_2024_2026${obtenerTagFiltroExport()}.xlsx`);
     }
 
     function descargarExcelDataCompleta() {
@@ -584,7 +635,7 @@
         filasSalida.push({
           cod_alumno: cod,
           grado_norm: limpiarTexto(r.grado_norm || r.cod_grado_sigu),
-          carrera_unificada: limpiarTexto(r.carrera_unificada || r.cod_carrera_canonico || r.cod_carrera_sigu),
+          carrera_unificada: obtenerCarreraFila(r),
           mes_inicio: obtenerMesInicioBase(r),
           cod_periodo_calc: perCalc,
           mes_inicio_calc: limpiarMes(obtenerMesInicioCalc(r)),
@@ -603,9 +654,7 @@
 
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filasSalida, { header: headers }), "Data_Completa_Filas");
-      const fCarrera = limpiarTexto(document.getElementById("filtroCarreraMatriz")?.value || "Todas");
-      const tagFiltro = fCarrera !== "__ALL__" ? "_filtrado" : "";
-      XLSX.writeFile(wb, `Data_Alumnos_Matriz_2024_20271U${tagFiltro}.xlsx`);
+      XLSX.writeFile(wb, `Data_Alumnos_Matriz_2024_20271U${obtenerTagFiltroExport()}.xlsx`);
     }
 
     function renderTarjetaMatrizHtml({
@@ -772,10 +821,15 @@
     }
 
     function renderMatrizNeRePa(actualizarOpciones = false) {
-      if (actualizarOpciones) poblarFiltrosMatriz();
-      const fCarrera = document.getElementById("filtroCarreraMatriz").value;
+      const { conteoPorAlumno, maxCarreras } = construirMapaCarreras2024Plus();
+      if (actualizarOpciones) poblarFiltrosMatriz(maxCarreras);
 
-      const filasBaseFiltradas = baseData.filter(r => limpiarTexto(r.cod_alumno) && pasaFiltroCarrera(r, fCarrera));
+      const fCarrera = document.getElementById("filtroCarreraMatriz").value;
+      const fCantCarreras = document.getElementById("filtroCantCarrerasMatriz").value;
+
+      const filasBaseFiltradas = baseData.filter(r =>
+        limpiarTexto(r.cod_alumno) && pasaFiltroCarreraYCantidad(r, fCarrera, fCantCarreras, conteoPorAlumno)
+      );
       const cursosPorPeriodoMap = construirMapaAlumnosConCursoPorPeriodo(filasBaseFiltradas);
 
       const egresadosPorPeriodoCorrido = new Map();
@@ -1057,7 +1111,7 @@
 
       const primera = rows[0];
       const gradoKey = limpiarTexto(primera.grado_norm || primera.cod_grado_sigu || "POSGRADO");
-      const progNombre = limpiarTexto(primera.carrera_unificada || primera.cod_carrera_canonico || primera.cod_carrera_sigu || "");
+      const progNombre = obtenerCarreraFila(primera);
       const periodosActivos = [...new Set(rows.filter(r => Number(r.es_valido_calculo) === 1).map(obtenerPeriodoFila).filter(Boolean))];
       const grupoOrigen = rows.find(r => r.grupo_origen)?.grupo_origen || null;
       const gruposVivos = rows.map(r => r.grupo_inicio_actual).filter(Boolean);
@@ -1358,6 +1412,7 @@
     document.getElementById("btnExportarMatrizXls").addEventListener("click", descargarExcelMatrizCantidades);
     document.getElementById("btnDescargarDataCompletaXls").addEventListener("click", descargarExcelDataCompleta);
     document.getElementById("filtroCarreraMatriz").addEventListener("change", () => renderMatrizNeRePa(false));
+    document.getElementById("filtroCantCarrerasMatriz").addEventListener("change", () => renderMatrizNeRePa(false));
 
     document.getElementById("buscarAlumnoMatriz").addEventListener("input", (e) => {
       alumnoBuscadoMatriz = e.target.value;
