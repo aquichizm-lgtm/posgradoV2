@@ -34,6 +34,9 @@
           <button id="tabTrayectoria" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer">
             Trazabilidad alumno
           </button>
+          <button id="tabCarrerasUnificadas" type="button" class="px-2.5 py-1 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer">
+            Carreras unificadas
+          </button>
         </div>
 
         <!-- Controles de Matriz -->
@@ -61,6 +64,16 @@
           <select id="selectAlumno" class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5 min-w-[180px]"></select>
           <input id="inputBuscar" type="text" placeholder="Buscar código..." class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5 w-36" />
           <span id="badgeSeguimiento" class="inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 border border-slate-700">—</span>
+        </div>
+
+        <!-- Controles de Carreras Unificadas -->
+        <div id="controlesCarreras" class="hidden flex-wrap items-center gap-2">
+          <input id="buscarCarreraUnificada" type="text" placeholder="Filtrar carrera o grado..."
+            class="bg-slate-800 border border-slate-700 text-slate-100 text-xs rounded-lg px-3 py-1.5 w-56" />
+          <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none">
+            <input id="soloSospechosasCarreras" type="checkbox" class="rounded border-slate-600 bg-slate-800 text-amber-500" />
+            Solo posibles variantes
+          </label>
         </div>
       </div>
 
@@ -112,6 +125,26 @@
       </div>
     </div>
 
+    <!-- VISTA 3: CARRERAS UNIFICADAS (AUDITORÍA Y DESCARGA) -->
+    <div id="vistaCarrerasUnificadas" class="hidden space-y-4">
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 space-y-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="space-y-0.5">
+            <h2 class="text-base font-semibold text-slate-100">Catálogo de carreras_unificadas</h2>
+            <p id="resumenCarrerasUnificadas" class="text-xs text-slate-400">—</p>
+          </div>
+          <button id="btnDescargarCarrerasUnificadasXls" type="button"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white border border-amber-400/60 transition cursor-pointer whitespace-nowrap">
+            Descargar carreras_unificadas (.xlsx)
+          </button>
+        </div>
+
+        <div class="overflow-x-auto scroll-x border border-slate-800 rounded-xl">
+          <table id="tablaCarrerasUnificadas" class="w-full text-left border-collapse text-xs"></table>
+        </div>
+      </div>
+    </div>
+
   </div>
 
   <!-- Modal de detalle -->
@@ -131,7 +164,9 @@
     let cursosData = [];
     let indexCursosAlumnoPeriodo = new Map();
     let trayectoriaInicializada = false;
+    let carrerasInicializada = false;
     let alumnoBuscadoMatriz = "";
+    let catalogoCarrerasExport = [];
 
     let ctxMatrizTe = {
       celdasMap: new Map(),
@@ -148,6 +183,18 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+
+    const normalizarClaveCarrera = (nombre) => limpiarTexto(nombre)
+      .toUpperCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^A-Z0-9\s]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+    const tokensCarrera = (norm) => new Set(
+      norm.split(" ").filter(t => t.length >= 3 && !["MAESTRIA", "EN", "DE", "DEL", "LA", "LAS", "Y", "CON", "PARA"].includes(t))
+    );
 
     const tienePromedioValido = (v) => v !== undefined && v !== null && String(v).trim() !== "" && String(v).trim() !== "—";
 
@@ -418,29 +465,189 @@
 
     function cambiarVista(vista) {
       const esTrayectoria = vista === "trayectoria";
-      document.getElementById("vistaMatrizNeRePa").classList.toggle("hidden", esTrayectoria);
-      document.getElementById("vistaTrayectoria").classList.toggle("hidden", !esTrayectoria);
+      const esCarreras = vista === "carreras";
+      const esMatriz = !esTrayectoria && !esCarreras;
 
-      document.getElementById("controlesMatriz").classList.toggle("hidden", esTrayectoria);
+      document.getElementById("vistaMatrizNeRePa").classList.toggle("hidden", !esMatriz);
+      document.getElementById("vistaTrayectoria").classList.toggle("hidden", !esTrayectoria);
+      document.getElementById("vistaCarrerasUnificadas").classList.toggle("hidden", !esCarreras);
+
+      document.getElementById("controlesMatriz").classList.toggle("hidden", !esMatriz);
+
       const ctrlTray = document.getElementById("controlesTrayectoria");
       ctrlTray.classList.toggle("hidden", !esTrayectoria);
       ctrlTray.classList.toggle("flex", esTrayectoria);
 
-      const btnMat = document.getElementById("tabMatrizNeRePa");
-      const btnTray = document.getElementById("tabTrayectoria");
+      const ctrlCar = document.getElementById("controlesCarreras");
+      ctrlCar.classList.toggle("hidden", !esCarreras);
+      ctrlCar.classList.toggle("flex", esCarreras);
 
-      btnMat.className = !esTrayectoria
-        ? "px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-600 text-white transition cursor-pointer"
-        : "px-2.5 py-1 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer";
+      const clsActiva = "px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-600 text-white transition cursor-pointer";
+      const clsInactiva = "px-2.5 py-1 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer";
 
-      btnTray.className = esTrayectoria
-        ? "px-2.5 py-1 rounded-md text-xs font-semibold bg-blue-600 text-white transition cursor-pointer"
-        : "px-2.5 py-1 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer";
+      document.getElementById("tabMatrizNeRePa").className = esMatriz ? clsActiva : clsInactiva;
+      document.getElementById("tabTrayectoria").className = esTrayectoria ? clsActiva : clsInactiva;
+      document.getElementById("tabCarrerasUnificadas").className = esCarreras ? clsActiva : clsInactiva;
 
       if (esTrayectoria && !trayectoriaInicializada) {
         poblarAlumnos();
         trayectoriaInicializada = true;
       }
+      if (esCarreras && !carrerasInicializada) {
+        renderCarrerasUnificadas();
+        carrerasInicializada = true;
+      }
+    }
+
+    function construirCatalogoCarrerasUnificadas() {
+      const mapa = new Map();
+      baseData.forEach(r => {
+        const carrera = obtenerCarreraFila(r);
+        if (!carrera) return;
+        const grado = limpiarTexto(r.grado_norm || r.cod_grado_sigu || "—");
+        const clave = `${grado}||${carrera}`;
+        if (!mapa.has(clave)) {
+          mapa.set(clave, {
+            grado_norm: grado,
+            carrera_unificada: carrera,
+            norm: normalizarClaveCarrera(carrera),
+            tokens: tokensCarrera(normalizarClaveCarrera(carrera)),
+            alumnos: new Set(),
+            registros: 0,
+            periodos: new Set(),
+            posibles_variantes: [],
+          });
+        }
+        const item = mapa.get(clave);
+        item.registros += 1;
+        const alum = limpiarTexto(r.cod_alumno);
+        if (alum) item.alumnos.add(alum);
+        const per = obtenerPeriodoFila(r);
+        if (per) item.periodos.add(per);
+      });
+
+      const lista = [...mapa.values()];
+      for (let i = 0; i < lista.length; i++) {
+        const a = lista[i];
+        const similares = [];
+        for (let j = 0; j < lista.length; j++) {
+          if (i === j) continue;
+          const b = lista[j];
+          if (a.grado_norm !== b.grado_norm) continue;
+          const inter = [...a.tokens].filter(t => b.tokens.has(t)).length;
+          const union = new Set([...a.tokens, ...b.tokens]).size;
+          const jaccard = union > 0 ? inter / union : 0;
+          const subcadena = a.norm.length >= 12 && b.norm.length >= 12 && (a.norm.includes(b.norm) || b.norm.includes(a.norm));
+          if (jaccard >= 0.65 || subcadena) {
+            similares.push(b.carrera_unificada);
+          }
+        }
+        a.posibles_variantes = [...new Set(similares)];
+      }
+
+      return lista
+        .map(x => {
+          const pers = [...x.periodos].sort(cmpPeriodo);
+          return {
+            grado_norm: x.grado_norm,
+            carrera_unificada: x.carrera_unificada,
+            alumnos_unicos: x.alumnos.size,
+            total_registros: x.registros,
+            total_periodos: pers.length,
+            primer_periodo: pers[0] || "—",
+            ultimo_periodo: pers[pers.length - 1] || "—",
+            posibles_variantes: x.posibles_variantes.join(" | "),
+            tiene_variantes: x.posibles_variantes.length > 0,
+          };
+        })
+        .sort((a, b) =>
+          (b.tiene_variantes ? 1 : 0) - (a.tiene_variantes ? 1 : 0) ||
+          b.alumnos_unicos - a.alumnos_unicos ||
+          a.carrera_unificada.localeCompare(b.carrera_unificada)
+        );
+    }
+
+    function renderCarrerasUnificadas() {
+      const catalogo = construirCatalogoCarrerasUnificadas();
+      catalogoCarrerasExport = catalogo;
+
+      const q = limpiarTexto(document.getElementById("buscarCarreraUnificada")?.value || "").toLowerCase();
+      const soloSospechosas = Boolean(document.getElementById("soloSospechosasCarreras")?.checked);
+
+      const filtradas = catalogo.filter(item => {
+        if (soloSospechosas && !item.tiene_variantes) return false;
+        if (!q) return true;
+        return (
+          item.carrera_unificada.toLowerCase().includes(q) ||
+          item.grado_norm.toLowerCase().includes(q) ||
+          item.posibles_variantes.toLowerCase().includes(q)
+        );
+      });
+
+      const totalVariantes = catalogo.filter(x => x.tiene_variantes).length;
+      document.getElementById("resumenCarrerasUnificadas").textContent =
+        `Mostrando ${filtradas.length} de ${catalogo.length} carreras_unificadas · ${totalVariantes} con posibles variantes similares`;
+
+      const tabla = document.getElementById("tablaCarrerasUnificadas");
+      if (!filtradas.length) {
+        tabla.innerHTML = `<tbody><tr><td class="p-6 text-center text-slate-400">No hay carreras que coincidan con el filtro.</td></tr></tbody>`;
+        return;
+      }
+
+      const filasHtml = filtradas.map((item, idx) => `
+        <tr class="border-b border-slate-800/70 ${item.tiene_variantes ? "bg-amber-950/15 hover:bg-amber-950/25" : "hover:bg-slate-900/50"}">
+          <td class="py-2.5 px-3 text-slate-500 font-mono">${idx + 1}</td>
+          <td class="py-2.5 px-3 font-semibold text-slate-100">${escaparHtml(item.carrera_unificada)}</td>
+          <td class="py-2.5 px-3 text-slate-300">${escaparHtml(item.grado_norm)}</td>
+          <td class="py-2.5 px-3 text-right font-semibold text-emerald-300">${item.alumnos_unicos.toLocaleString()}</td>
+          <td class="py-2.5 px-3 text-right text-slate-300">${item.total_registros.toLocaleString()}</td>
+          <td class="py-2.5 px-3 text-center text-slate-300">${escaparHtml(item.primer_periodo)} → ${escaparHtml(item.ultimo_periodo)}</td>
+          <td class="py-2.5 px-3 text-xs ${item.tiene_variantes ? "text-amber-300" : "text-slate-500"}">${escaparHtml(item.posibles_variantes || "Sin coincidencias")}</td>
+        </tr>
+      `).join("");
+
+      tabla.innerHTML = `
+        <thead class="bg-slate-950/90 text-slate-300 border-b border-slate-800">
+          <tr>
+            <th class="py-3 px-3 font-semibold w-12">#</th>
+            <th class="py-3 px-3 font-semibold min-w-[280px]">carrera_unificada</th>
+            <th class="py-3 px-3 font-semibold">grado_norm</th>
+            <th class="py-3 px-3 font-semibold text-right">Alumnos únicos</th>
+            <th class="py-3 px-3 font-semibold text-right">Registros</th>
+            <th class="py-3 px-3 font-semibold text-center">Rango periodos</th>
+            <th class="py-3 px-3 font-semibold min-w-[240px]">Posibles variantes similares</th>
+          </tr>
+        </thead>
+        <tbody>${filasHtml}</tbody>
+      `;
+    }
+
+    function descargarExcelCarrerasUnificadas() {
+      if (typeof XLSX === "undefined") {
+        alert("No se cargó la librería XLSX para exportar Excel.");
+        return;
+      }
+      const lista = catalogoCarrerasExport.length ? catalogoCarrerasExport : construirCatalogoCarrerasUnificadas();
+      if (!lista.length) {
+        alert("No hay carreras_unificadas para exportar.");
+        return;
+      }
+      const rows = lista.map((item, idx) => ({
+        id: idx + 1,
+        carrera_unificada: item.carrera_unificada,
+        carrera_corregida: item.carrera_unificada,
+        grado_norm: item.grado_norm,
+        alumnos_unicos: item.alumnos_unicos,
+        total_registros: item.total_registros,
+        total_periodos: item.total_periodos,
+        primer_periodo: item.primer_periodo,
+        ultimo_periodo: item.ultimo_periodo,
+        posible_variante: item.tiene_variantes ? "SI" : "NO",
+        posibles_variantes_similares: item.posibles_variantes,
+      }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Carreras_Unificadas");
+      XLSX.writeFile(wb, "carreras_unificadas_auditoria.xlsx");
     }
 
     function construirMapaCarreras2024Plus() {
@@ -1408,9 +1615,15 @@
 
     document.getElementById("tabMatrizNeRePa").addEventListener("click", () => cambiarVista("matriz"));
     document.getElementById("tabTrayectoria").addEventListener("click", () => cambiarVista("trayectoria"));
+    document.getElementById("tabCarrerasUnificadas").addEventListener("click", () => cambiarVista("carreras"));
 
     document.getElementById("btnExportarMatrizXls").addEventListener("click", descargarExcelMatrizCantidades);
     document.getElementById("btnDescargarDataCompletaXls").addEventListener("click", descargarExcelDataCompleta);
+    document.getElementById("btnDescargarCarrerasUnificadasXls").addEventListener("click", descargarExcelCarrerasUnificadas);
+
+    document.getElementById("buscarCarreraUnificada").addEventListener("input", renderCarrerasUnificadas);
+    document.getElementById("soloSospechosasCarreras").addEventListener("change", renderCarrerasUnificadas);
+
     document.getElementById("filtroCarreraMatriz").addEventListener("change", () => renderMatrizNeRePa(false));
     document.getElementById("filtroCantCarrerasMatriz").addEventListener("change", () => renderMatrizNeRePa(false));
 
