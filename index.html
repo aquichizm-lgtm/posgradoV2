@@ -340,6 +340,27 @@
       return ["NE", "RE", "PA"].includes(raw) ? raw : null;
     };
 
+    // Helpers de Transfer (alineados al puente en mismo periodo p)
+    const obtenerTransferTipoFila = (r) => {
+      const v = normalizarEstadoTexto(r.transfer_tipo);
+      if (v === "TRANSFER_IN") return "TRANSFER_IN";
+      if (v === "TRANSFER_OUT" || v === "TRANSFER_OUT_DESERTOR") return "TRANSFER_OUT";
+      return "";
+    };
+
+    const obtenerTransferOutPeriodoFila = (r) => {
+      const v = normalizarEstadoTexto(r.transfer_out_periodo);
+      if (v) return v;
+      const tipo = obtenerTransferTipoFila(r);
+      if (tipo === "TRANSFER_OUT") {
+        const per = obtenerPeriodoFila(r);
+        return correrPeriodoSiguiente(per) || "";
+      }
+      return "";
+    };
+
+    const esFlagDesertorTransferFila = (r) => Number(r.flag_desertor_transfer ?? 0) === 1;
+
     const parseGrupoId = (gid) => {
       if (!gid) return { codigo: "—", mes: "—" };
       const parts = String(gid).split("_");
@@ -770,15 +791,23 @@
             condicion_celda: condicion,
             grado_norm: grado,
             carrera_unificada: carrera,
+            transfer_tipo: obtenerTransferTipoFila(r),
+            transfer_carrera_ref: limpiarTexto(r.transfer_carrera_ref),
+            transfer_out_periodo: obtenerTransferOutPeriodoFila(r),
+            flag_desertor_transfer: esFlagDesertorTransferFila(r) ? 1 : 0,
           });
         }
       });
 
+      const headers = [
+        "llave_alumno_carrera", "cod_alumno", "condicion_celda", "grado_norm", "carrera_unificada",
+        "transfer_tipo", "transfer_carrera_ref", "transfer_out_periodo", "flag_desertor_transfer"
+      ];
       const hojaUnica = [...mapaUnicos.values()].sort((a, b) => a.llave_alumno_carrera.localeCompare(b.llave_alumno_carrera));
       const wb = XLSX.utils.book_new();
       const ws = XLSX.utils.json_to_sheet(
-        hojaUnica.length ? hojaUnica : [{ llave_alumno_carrera: "", cod_alumno: "", condicion_celda: condicion, grado_norm: "", carrera_unificada: "" }],
-        { header: ["llave_alumno_carrera", "cod_alumno", "condicion_celda", "grado_norm", "carrera_unificada"] }
+        hojaUnica.length ? hojaUnica : [Object.fromEntries(headers.map(h => [h, h === "condicion_celda" ? condicion : ""]))],
+        { header: headers }
       );
       XLSX.utils.book_append_sheet(wb, ws, "Detalle");
 
@@ -844,6 +873,7 @@
         "llave_alumno_carrera", "cod_alumno", "grado_norm", "carrera_unificada", "mes_inicio",
         "cod_periodo_calc", "mes_inicio_calc", "cod_periodo_sigu", "mes_inicio_sigu",
         "condicion_ne_re_pa", "estado_periodo_calc",
+        "transfer_tipo", "transfer_carrera_ref", "transfer_out_periodo", "transfer_out_destino", "flag_desertor_transfer",
       ];
       const filasSalida = [];
       filasBase.forEach(r => {
@@ -864,6 +894,11 @@
           mes_inicio_sigu: limpiarMes(obtenerMesInicioSiguFila(r)),
           condicion_ne_re_pa: obtenerCondicionFila(r) || "",
           estado_periodo_calc: normalizarEstadoTexto(r.estado_periodo_calc) || obtenerEstadoCalc(r) || "",
+          transfer_tipo: obtenerTransferTipoFila(r),
+          transfer_carrera_ref: limpiarTexto(r.transfer_carrera_ref),
+          transfer_out_periodo: obtenerTransferOutPeriodoFila(r),
+          transfer_out_destino: limpiarTexto(r.transfer_out_destino),
+          flag_desertor_transfer: esFlagDesertorTransferFila(r) ? 1 : 0,
         });
       });
 
@@ -934,15 +969,18 @@
       }
       const llavesUnicasPeriodo = new Set(filasCelda.map(obtenerLlaveGca).filter(Boolean));
       const totalAparicionesTodosMeses = filasCelda.length;
+      const bajasPreviasTransfer = filasCelda.filter(esFlagDesertorTransferFila).length;
 
       const porMes = new Map();
       filasCelda.forEach(r => {
         const mes = condicion === "EGRESADOS" ? (obtenerPeriodoEgresoFila(r) || obtenerMesInicioCalc(r)) : obtenerMesInicioCalc(r);
         const llave = obtenerLlaveGca(r);
-        if (!porMes.has(mes)) porMes.set(mes, { mes, llavesUnicas: new Set(), totalFilas: 0, motivos: new Map(), estados: new Map() });
+        if (!porMes.has(mes)) porMes.set(mes, { mes, llavesUnicas: new Set(), totalFilas: 0, motivos: new Map(), estados: new Map(), refs: new Map() });
         const entry = porMes.get(mes);
         if (llave) entry.llavesUnicas.add(llave);
         entry.totalFilas += 1;
+        const refCar = limpiarTexto(r.transfer_carrera_ref);
+        if (refCar) entry.refs.set(refCar, (entry.refs.get(refCar) || 0) + 1);
         const mot = limpiarTexto(r.motivo_ne_re_pa);
         if (mot && mot !== "SIN_CURSO_NO_APLICA") entry.motivos.set(mot, (entry.motivos.get(mot) || 0) + 1);
         const est = normalizarEstadoTexto(r.estado_periodo_calc) || obtenerEstadoCalc(r);
@@ -954,6 +992,7 @@
         .map(item => {
           const unicosMes = item.llavesUnicas.size;
           const listaLlaves = [...item.llavesUnicas].sort().join(", ");
+          const refsTxt = [...item.refs.entries()].map(([k, v]) => `${k} (${v})`).join(" · ");
           return `
             <div data-alumno-item="${escaparHtml(`${item.mes} ${listaLlaves}`)}" class="bg-slate-800/80 border border-slate-700/80 rounded-lg p-3 space-y-1.5">
               <div class="flex flex-wrap items-center justify-between gap-2">
@@ -963,14 +1002,22 @@
                   <span class="px-2 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-700/60 font-semibold">Reg.: ${item.totalFilas.toLocaleString()}</span>
                 </div>
               </div>
+              ${refsTxt ? `<div class="text-[11px] text-teal-300">Carrera ref. transfer: ${escaparHtml(refsTxt)}</div>` : ""}
               <div class="text-[11px] text-slate-300 break-words pt-1 border-t border-slate-700/60">${escaparHtml(listaLlaves || "—")}</div>
             </div>
           `;
         }).join("");
 
+      const bannerTransfer = (condicion === "TRANSFER_IN" || condicion === "TRANSFER_OUT")
+        ? `<div class="bg-teal-950/40 border border-teal-700/60 rounded-lg px-3 py-2 text-xs text-teal-200">
+            Puente en mismo periodo <strong>${escaparHtml(periodo)}</strong> · Registros con baja/reserva previa en origen (auditoría, regla NE/RE/PA intacta): <strong>${bajasPreviasTransfer}</strong>
+          </div>`
+        : "";
+
       mostrarModal(
         `Detalle ${condicion} · Periodo ${periodo}`,
         `
+          ${bannerTransfer}
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pb-2">
             <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"><div class="text-[11px] text-slate-400">Concepto</div><div class="text-sm font-bold text-white mt-0.5">${escaparHtml(condicion)} · ${escaparHtml(periodo)}</div></div>
             <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"><div class="text-[11px] text-slate-400">Únicos (grado+carrera+alumno)</div><div class="text-sm font-bold text-emerald-300 mt-0.5">${llavesUnicasPeriodo.size.toLocaleString()}</div></div>
@@ -1114,6 +1161,31 @@
         }
       });
 
+      // Mapas de Transfer en el mismo periodo p (puente alumno-carrera)
+      const transferInFilasPorPeriodo = new Map(), transferInSetPorPeriodo = new Map();
+      const transferOutFilasPorPeriodo = new Map(), transferOutSetPorPeriodo = new Map();
+      filasBaseFiltradas.forEach(r => {
+        const llave = obtenerLlaveGca(r);
+        if (!llave) return;
+        const tipo = obtenerTransferTipoFila(r);
+        const per = obtenerPeriodoFila(r);
+        const anio = extraerAnioPeriodo(per);
+        if (tipo === "TRANSFER_IN" && anio !== null && anio >= 2024 && anio <= 2026) {
+          if (!transferInFilasPorPeriodo.has(per)) transferInFilasPorPeriodo.set(per, []);
+          if (!transferInSetPorPeriodo.has(per)) transferInSetPorPeriodo.set(per, new Set());
+          transferInFilasPorPeriodo.get(per).push(r);
+          transferInSetPorPeriodo.get(per).add(llave);
+        }
+        const perOut = obtenerTransferOutPeriodoFila(r);
+        const anioOut = extraerAnioPeriodo(perOut);
+        if (tipo === "TRANSFER_OUT" && anioOut !== null && anioOut >= 2024 && anioOut <= 2026) {
+          if (!transferOutFilasPorPeriodo.has(perOut)) transferOutFilasPorPeriodo.set(perOut, []);
+          if (!transferOutSetPorPeriodo.has(perOut)) transferOutSetPorPeriodo.set(perOut, new Set());
+          transferOutFilasPorPeriodo.get(perOut).push(r);
+          transferOutSetPorPeriodo.get(perOut).add(llave);
+        }
+      });
+
       const tabla = document.getElementById("tablaMatrizNeRePa");
       const periodosCalc = [...new Set([...filasCondCalc.map(obtenerPeriodoFila).filter(Boolean), ...egresadosPorPeriodoCorrido.keys()])].sort(cmpPeriodo);
       const condiciones = ["RE", "PA", "NE"];
@@ -1131,9 +1203,11 @@
       periodosCalc.forEach(per => {
         const baseSet = basePorPeriodo.get(per) || new Set();
         const intraSet = intraPorPeriodo.get(per) || new Set();
-        const teSet = new Set([...baseSet].filter(k => !intraSet.has(k)));
-        teLlavesPorPeriodo.set(per, teSet);
-        teFilasPorPeriodo.set(per, filasCondCalc.filter(r => obtenerPeriodoFila(r) === per && teSet.has(obtenerLlaveGca(r))));
+        const trInCnt = (transferInSetPorPeriodo.get(per) || new Set()).size;
+        const trOutCnt = (transferOutSetPorPeriodo.get(per) || new Set()).size;
+        const baseCalc = Math.max(0, baseSet.size - intraSet.size + trInCnt - trOutCnt);
+        teLlavesPorPeriodo.set(per, { baseSet, intraSet, trInCnt, trOutCnt, teCalc: baseCalc });
+        teFilasPorPeriodo.set(per, filasCondCalc.filter(r => obtenerPeriodoFila(r) === per && !intraSet.has(obtenerLlaveGca(r))));
       });
 
       const periodos24_26 = periodosCalc.filter(per => {
@@ -1142,6 +1216,7 @@
       });
 
       const priorArr = [], teArr = [], intraArr = [], egresadosArr = [], noIniciadoArr = [], desertoresArr = [], paArr = [], peakArr = [];
+      const trInArr = [], trOutArr = [], trNetArr = [];
       const noIniciadoSetPorPeriodo = new Map(), noIniciadoFilasPorPeriodo = new Map(), noIniciadoMetaPorPeriodo = new Map();
       const desertoresSetPorPeriodo = new Map(), desertoresFilasPorPeriodo = new Map(), desertoresMetaPorPeriodo = new Map();
       const egresadosSetPorPeriodo = new Map();
@@ -1156,8 +1231,9 @@
         egresadosSetPorPeriodo.set(per, egSet);
         const intra = (intraPorPeriodo.get(per) || new Set()).size;
         const perPrev = idx === 0 ? correrPeriodoAnterior(per) : periodos24_26[idx - 1];
-        const priorSet = perPrev ? (teLlavesPorPeriodo.get(perPrev) || new Set()) : new Set();
-        const priorIntake = priorSet.size;
+        const prevMeta = perPrev ? teLlavesPorPeriodo.get(perPrev) : null;
+        const priorSet = prevMeta ? prevMeta.baseSet : new Set();
+        const priorIntake = prevMeta ? prevMeta.teCalc : 0;
         priorArr.push(priorIntake);
 
         const noIniciadoSet = new Set([...reSet].filter(k => !priorSet.has(k)));
@@ -1172,8 +1248,14 @@
         desertoresFilasPorPeriodo.set(per, (perPrev ? (teFilasPorPeriodo.get(perPrev) || []) : []).filter(r => restantes.has(obtenerLlaveGca(r))));
         desertoresMetaPorPeriodo.set(per, { perPrev: perPrev || "—", priorTotal: priorIntake, reTotal: reSet.size, egTotal: egSet.size, noIniciadoTotal: noIniciadoSet.size });
 
+        const trIn = (transferInSetPorPeriodo.get(per) || new Set()).size;
+        const trOut = (transferOutSetPorPeriodo.get(per) || new Set()).size;
+        trInArr.push(trIn);
+        trOutArr.push(trOut);
+        trNetArr.push(trIn - trOut);
+
         egresadosArr.push(egSet.size); intraArr.push(intra);
-        teArr.push((teLlavesPorPeriodo.get(per) || new Set()).size);
+        teArr.push(teLlavesPorPeriodo.get(per)?.teCalc ?? 0);
         paArr.push(pa); peakArr.push(reSet.size + pa + ne);
       });
 
@@ -1199,7 +1281,10 @@
             { condicion: "New enrollment (NE)", formulaRef: "base (G+C+A)", valores: obtenerValoresCond("NE"), registros: obtenerRegistrosCond("NE") },
             { condicion: "Peak Enrollment", formulaRef: "RE + PA + NE", valores: peakArr, registros: [] },
             { condicion: "Intra period attrition (-)", formulaRef: "bajas en base", valores: intraArr, registros: [] },
-            { condicion: "Total Enrollment", formulaRef: "(NE+RE+PA)-INTRA", valores: teArr, registros: [] },
+            { condicion: "Transfer (+)", formulaRef: "TRANSFER_IN en p", valores: trInArr, registros: periodos24_26.map(p => (transferInFilasPorPeriodo.get(p) || []).length) },
+            { condicion: "Transfer (-)", formulaRef: "transfer_out_periodo == p", valores: trOutArr, registros: periodos24_26.map(p => (transferOutFilasPorPeriodo.get(p) || []).length) },
+            { condicion: "Neto Transfer", formulaRef: "TR(+) - TR(-)", valores: trNetArr, registros: [] },
+            { condicion: "Total Enrollment", formulaRef: "(NE+RE+PA)-INTRA+TR(+)-TR(-)", valores: teArr, registros: [] },
             { condicion: "Graduates % (-)", formulaRef: "EG / PRIOR", valores: graduatesPctArr.map(v => Number(v.toFixed(4))), registros: [] },
             { condicion: "Gross attrition % (-)", formulaRef: "(DES / PRIOR) + (INTRA / PEAK)", valores: grossAttritionPctArr.map(v => Number(v.toFixed(4))), registros: [] },
             { condicion: "Positive attrition % (+)", formulaRef: "PA / PRIOR", valores: positiveAttritionPctArr.map(v => Number(v.toFixed(4))), registros: [] },
@@ -1219,7 +1304,7 @@
       const filaPriorHtml = `<tr class="border-b border-slate-800/70 bg-indigo-950/20"><td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-indigo-300">Enrollment Prior Intake</td>${periodos24_26.map((per, idx) => {
         const perPrev = idx === 0 ? correrPeriodoAnterior(per) : periodos24_26[idx - 1];
         if (!perPrev) return `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>`;
-        const val = teLlavesPorPeriodo.get(perPrev)?.size || 0;
+        const val = teLlavesPorPeriodo.get(perPrev)?.teCalc ?? 0;
         return `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "PRIOR_INTAKE", per, perRef: perPrev, titulo: val.toLocaleString(), titleAttr: `TE (G+C+A) de ${perPrev}`, btnCls: "bg-indigo-950/45 hover:bg-indigo-900/65 border-indigo-700/60", mainCls: "text-indigo-200", dlCls: "bg-indigo-950/90 text-indigo-200 border-indigo-600/70" })}</td>`;
       }).join("")}</tr>`;
 
@@ -1247,7 +1332,11 @@
 
       const filaPeakHtml = `<tr class="border-b border-slate-800/70 bg-slate-950/50"><td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs text-slate-200">Peak Enrollment</td>${periodos24_26.map((per, idx) => `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "PEAK_ENROLLMENT", per, titulo: peakArr[idx].toLocaleString(), titleAttr: "RE + PA + NE", btnCls: "bg-slate-800/80 hover:bg-slate-700/90 border-slate-700/80", mainCls: "text-slate-100", sinXls: true })}</td>`).join("")}</tr>`;
       const filaIntraHtml = `<tr class="border-b border-slate-800/70 hover:bg-slate-900/40"><td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-rose-300">Intra period attrition (-)</td>${periodos24_26.map((per, idx) => intraArr[idx] === 0 ? `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>` : `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "INTRA", per, titulo: intraArr[idx].toLocaleString(), titleAttr: "Bajas en base", btnCls: "bg-rose-950/40 hover:bg-rose-900/60 border-rose-700/60", mainCls: "text-rose-200", dlCls: "bg-rose-950/90 text-rose-200 border-rose-600/70" })}</td>`).join("")}</tr>`;
-      const filaTeHtml = `<tr class="bg-slate-950/90 border-t border-slate-700 font-semibold text-slate-200"><td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs text-emerald-300">Total Enrollment</td>${periodos24_26.map((per, idx) => `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "TE", per, titulo: teArr[idx].toLocaleString(), titleAttr: "Total Enrollment", btnCls: "bg-emerald-950/40 hover:bg-emerald-900/60 border-emerald-700/60", mainCls: "text-emerald-200", dlCls: "bg-emerald-950/90 text-emerald-200 border-emerald-600/70" })}</td>`).join("")}</tr>`;
+
+      const filaTransferInHtml = `<tr class="border-b border-slate-800/70 bg-teal-950/15"><td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-teal-300">Transfer (+)</td>${periodos24_26.map((per, idx) => trInArr[idx] === 0 ? `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>` : `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "TRANSFER_IN", per, titulo: `+${trInArr[idx].toLocaleString()}`, titleAttr: "Transfer entrante en periodo p", btnCls: "bg-teal-950/45 hover:bg-teal-900/65 border-teal-700/60", mainCls: "text-teal-200", dlCls: "bg-teal-950/90 text-teal-200 border-teal-600/70" })}</td>`).join("")}</tr>`;
+      const filaTransferOutHtml = `<tr class="border-b border-slate-800/70 bg-orange-950/15"><td class="py-3 px-3.5 sticky left-0 bg-slate-900 z-10 border-r border-slate-800 font-semibold text-xs text-orange-300">Transfer (-)</td>${periodos24_26.map((per, idx) => trOutArr[idx] === 0 ? `<td class="py-3 px-3 text-center border-r border-slate-800/50 text-slate-600">—</td>` : `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "TRANSFER_OUT", per, titulo: `-${trOutArr[idx].toLocaleString()}`, titleAttr: "Transfer saliente imputado en periodo p", btnCls: "bg-orange-950/45 hover:bg-orange-900/65 border-orange-700/60", mainCls: "text-orange-200", dlCls: "bg-orange-950/90 text-orange-200 border-orange-600/70" })}</td>`).join("")}</tr>`;
+
+      const filaTeHtml = `<tr class="bg-slate-950/90 border-t border-slate-700 font-semibold text-slate-200"><td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs text-emerald-300">Total Enrollment</td>${periodos24_26.map((per, idx) => `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: "TE", per, titulo: teArr[idx].toLocaleString(), subtitulo: trNetArr[idx] !== 0 ? `TR ${trNetArr[idx] > 0 ? "+" : ""}${trNetArr[idx]}` : "", titleAttr: "Total Enrollment = (NE+RE+PA) - INTRA + TR(+) - TR(-)", btnCls: "bg-emerald-950/40 hover:bg-emerald-900/60 border-emerald-700/60", mainCls: "text-emerald-200", subCls: trNetArr[idx] > 0 ? "text-teal-300" : "text-orange-300", dlCls: "bg-emerald-950/90 text-emerald-200 border-emerald-600/70" })}</td>`).join("")}</tr>`;
 
       const filasRatiosDef = [
         { label: "Graduates % (-)", textCls: "text-slate-200", mainCls: "text-slate-100", vals: graduatesPctArr },
@@ -1257,11 +1346,13 @@
       ];
       const filasRatiosHtml = filasRatiosDef.map(rDef => `<tr class="border-b border-slate-800/70 bg-slate-950/60"><td class="py-3 px-3.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800 font-semibold text-xs ${rDef.textCls}">${escaparHtml(rDef.label)}</td>${periodos24_26.map((per, idx) => `<td class="py-2 px-2 text-center border-r border-slate-800/50">${renderTarjetaMatrizHtml({ cond: `RATIO_${rDef.label}`, per, titulo: fmtPct(rDef.vals[idx]), mainCls: rDef.mainCls, sinXls: true, sinRecuadro: true })}</td>`).join("")}</tr>`).join("");
 
-      tabla.innerHTML = theadHtml + `<tbody>${filaPriorHtml}${filaEgresadosHtml}${filaDesertoresHtml}${filaNoIniciadoHtml}${filasNeRePaHtml}${filaPeakHtml}${filaIntraHtml}${filaTeHtml}${filasRatiosHtml}</tbody>`;
+      tabla.innerHTML = theadHtml + `<tbody>${filaPriorHtml}${filaEgresadosHtml}${filaDesertoresHtml}${filaNoIniciadoHtml}${filasNeRePaHtml}${filaPeakHtml}${filaIntraHtml}${filaTransferInHtml}${filaTransferOutHtml}${filaTeHtml}${filasRatiosHtml}</tbody>`;
 
       const obtenerFilasCeldaMatriz = (cond, per, perRef) => {
         if (cond === "EGRESADOS") return egresadosPorPeriodoCorrido.get(per) || [];
         if (cond === "INTRA") return intraFilasPorPeriodo.get(per) || [];
+        if (cond === "TRANSFER_IN") return transferInFilasPorPeriodo.get(per) || [];
+        if (cond === "TRANSFER_OUT") return transferOutFilasPorPeriodo.get(per) || [];
         if (cond === "TE") return teFilasPorPeriodo.get(per) || [];
         if (cond === "PRIOR_INTAKE") return teFilasPorPeriodo.get(perRef) || [];
         if (cond === "NO_INICIADO") return noIniciadoFilasPorPeriodo.get(per) || [];
@@ -1408,7 +1499,10 @@
         const estadoCalc = resolverEstadoPeriodoUnanime(fuente);
         const condCalc = fuente.map(obtenerCondicionFila).find(Boolean) || "—";
         const motivoCalc = fuente.map(x => limpiarTexto(x.motivo_ne_re_pa)).find(Boolean) || "";
-        etiquetaPasoPorPeriodo.set(per, { tipo: condCalc, grupo: gAct, nivel: nivAct, mesCalc, estadoCalc, motivoCalc });
+        const trTipo = fuente.map(obtenerTransferTipoFila).find(Boolean) || "";
+        const trRef = fuente.map(x => limpiarTexto(x.transfer_carrera_ref)).find(Boolean) || "";
+        const trOutPer = fuente.map(obtenerTransferOutPeriodoFila).find(Boolean) || "";
+        etiquetaPasoPorPeriodo.set(per, { tipo: condCalc, grupo: gAct, nivel: nivAct, mesCalc, estadoCalc, motivoCalc, trTipo, trRef, trOutPer });
       });
 
       const gruposUnicos = [...new Set([grupoOrigen, ...gruposVivos].filter(Boolean))];
@@ -1531,6 +1625,12 @@
           ? "bg-sky-900 text-sky-200"
           : "bg-slate-800 text-slate-300";
 
+        const badgeTrHtml = infoPaso.trTipo === "TRANSFER_IN"
+          ? `<span class="px-1.5 py-0.5 rounded font-bold bg-teal-900 text-teal-200" title="Ref: ${escaparHtml(infoPaso.trRef)}">TR+</span>`
+          : infoPaso.trTipo === "TRANSFER_OUT"
+          ? `<span class="px-1.5 py-0.5 rounded font-bold bg-orange-900 text-orange-200" title="Puente en ${escaparHtml(infoPaso.trOutPer)}">TR-</span>`
+          : "";
+
         const cursosPreviewHtml = cursosArr.slice(0, 4).map(c => {
           const estadoBadge = c.esValido
             ? `<span class="text-emerald-300 font-medium">${escaparHtml(c.estadoCalc)}</span>`
@@ -1568,6 +1668,7 @@
             </div>
             <div class="flex items-center gap-1.5 text-xs pt-0.5">
               <span class="px-1.5 py-0.5 rounded font-bold ${badgeTipoCls}">${escaparHtml(infoPaso.tipo)}</span>
+              ${badgeTrHtml}
               <span class="text-slate-300">${cursosArr.length} curso(s)</span>
               <span class="text-[10px] text-slate-400 ml-auto">Ini: ${escaparHtml(infoPaso.mesCalc)}</span>
             </div>
@@ -1587,6 +1688,7 @@
               <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"><div class="text-[11px] text-slate-400">Cursos en periodo</div><div class="text-xs font-bold text-sky-300 mt-0.5">${cursosArr.length}</div></div>
               <div class="bg-slate-950/80 border border-slate-800 rounded-lg p-2.5"><div class="text-[11px] text-slate-400">Mes inicio calc</div><div class="text-xs font-bold text-white mt-0.5">${escaparHtml(infoPaso.mesCalc)}</div></div>
             </div>
+            ${infoPaso.trTipo ? `<div class="text-xs text-teal-300 pb-1">Transfer: <strong>${escaparHtml(infoPaso.trTipo)}</strong> · Ref: <span class="text-white">${escaparHtml(infoPaso.trRef || "—")}</span>${infoPaso.trOutPer ? ` · Puente en ${escaparHtml(infoPaso.trOutPer)}` : ""}</div>` : ""}
             ${infoPaso.motivoCalc ? `<div class="text-xs text-slate-400 pb-1">Motivo NE/RE/PA: <span class="text-slate-200">${escaparHtml(infoPaso.motivoCalc)}</span></div>` : ""}
           `;
           const htmlCursos = cursosArr.length
